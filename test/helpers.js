@@ -73,7 +73,7 @@ export async function session(email, { exp = Date.now() / 1000 + 3600 } = {}) {
 /** A complete env, as the deployed Worker would see it (minus the secrets a test adds). */
 export function makeEnv(extra = {}) {
   return {
-    DB: fakeD1(), FEEDBACK_DB: feedbackDb([[OWNER, 'owner'], [ADMIN, 'admin']]), ADS_DB: fakeD1(), REQUESTS_DB: fakeD1(), CARDS_DB: fakeD1(),
+    DB: fakeD1(), FEEDBACK_DB: feedbackDb([[OWNER, 'owner'], [ADMIN, 'admin']]), ADS_DB: fakeD1(), REQUESTS_DB: fakeD1(), CARDS_DB: fakeD1(), ASSETS_DB: fakeD1(),
     BACKUPS: fakeR2(), EMAIL: fakeEmail(), YONDR_AUTH_PUBLIC_JWK: PUBLIC_JWK, ALLOWED_EMAIL_DOMAINS: 'overyondr.com',
     EMAIL_FROM: 'alerts@overyondrdev.com', EMAIL_TRANSPORT: 'cloudflare', OPS_INGEST_TOKEN: TOKEN, ...extra,
   };

@@ -20,6 +20,7 @@ export const GATE = [
   { id: 'gate:v1', site: 'Website V1', url: 'https://v1.overyondrdev.com/', expect: 'login' },
   { id: 'gate:v2', site: 'Website V2', url: 'https://v2.overyondrdev.com/', expect: 'login' },
   { id: 'gate:ads', site: 'Ad library', url: 'https://ads.overyondrdev.com/', expect: 'login' },
+  { id: 'gate:assets', site: 'Asset Library', url: 'https://assets.overyondrdev.com/', expect: 'login' },
   { id: 'gate:requests', site: 'Marketing requests', url: 'https://requests.overyondrdev.com/', expect: 'login' },
   { id: 'gate:feedback-admin', site: 'Feedback admin', url: 'https://feedback.overyondrdev.com/admin', expect: 'login' },
   { id: 'gate:cards', site: 'Christmas cards', url: 'https://cards.overyondrdev.com/',
@@ -56,12 +57,12 @@ export const BUILDS = { every: 5, workers: [
 
 // What should exist in the account (docs/OPERATIONS.md section 1). New or missing = warning.
 export const EXPECTED_INVENTORY = { every: 60,
-  workers: ['overyondr-website-v1', 'overyondr-website-v2', 'yondr-feedback', 'yondr-auth', 'yondr-ad-portal', 'yondr-christmas-cards',
+  workers: ['overyondr-website-v1', 'overyondr-website-v2', 'yondr-feedback', 'yondr-auth', 'yondr-ad-portal', 'yondr-asset-library', 'yondr-christmas-cards',
     'yondr-marketing-requests', 'yondr-ops'],
-  d1: ['yondr-feedback', 'yondr-ad-portal-db', 'yondr-marketing-requests-db', 'yondr-christmas-cards', 'yondr-ops',
+  d1: ['yondr-feedback', 'yondr-ad-portal-db', 'yondr-asset-library', 'yondr-marketing-requests-db', 'yondr-christmas-cards', 'yondr-ops',
     'yondr-ops-restore-drill'],
   kv: ['yondr-feedback-screenshots', 'yondr-directory'],
-  r2: ['yondr-ad-portal-assets', 'yondr-marketing-requests-files', 'yondr-brand-public', 'yondr-ops-backups'],
+  r2: ['yondr-ad-portal-assets', 'yondr-asset-library', 'yondr-marketing-requests-files', 'yondr-brand-public', 'yondr-ops-backups'],
 };
 
 export const ACCESS = { every: 60 };
@@ -109,6 +110,7 @@ export const AUTOFIX_TARGETS = {
   'Overyondrdev/overyondr-website-v1': { workflow: true, worker: 'overyondr-website-v1', gates: ['gate:portal', 'gate:www', 'gate:v1'] },
   'Overyondrdev/overyondr-website-v2': { workflow: true, worker: 'overyondr-website-v2', gates: ['gate:v2'] },
   'Overyondrdev/digital-ads-portal': { workflow: false, worker: 'yondr-ad-portal', gates: ['gate:ads'] },
+  'Overyondrdev/asset-library': { workflow: false, worker: null, gates: ['gate:assets'] },
   'Overyondrdev/christmass-cards': { workflow: false, worker: 'yondr-christmas-cards', gates: ['gate:cards'] },
   'Overyondrdev/marketing-request-portal': { workflow: false, worker: null, gates: ['gate:requests'] },
   'Overyondrdev/yondr-feedback': { workflow: false, worker: null, gates: ['gate:feedback-admin', 'gate:feedback-widget', 'gate:feedback-api'] },
@@ -142,6 +144,7 @@ export const WORKERS = [
   { worker: 'yondr-feedback', label: 'Feedback tool', gates: ['gate:feedback-admin', 'gate:feedback-widget', 'gate:feedback-api'] },
   { worker: 'yondr-auth', label: 'Sign-in', gates: ['gate:auth'] },
   { worker: 'yondr-ad-portal', label: 'Ad library', gates: ['gate:ads'] },
+  { worker: 'yondr-asset-library', label: 'Asset Library', gates: ['gate:assets'] },
   { worker: 'yondr-christmas-cards', label: 'Christmas cards', gates: ['gate:cards'] },
   { worker: 'yondr-marketing-requests', label: 'Marketing requests', gates: ['gate:requests'] },
   { worker: 'yondr-ops', label: 'Yondr Ops', gates: [] },

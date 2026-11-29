@@ -52,7 +52,7 @@ sign-in, hosts, Access, DNS or deploys.
   changes, update this copy in a PR of its own.
 - **CSRF**: every state change needs `X-Yondr-Ops: 1` and the site's own `Origin`. No CORS. The ingest token never
   opens the admin API. Don't loosen these; keep the tests.
-- **Other tools' databases are read-only** (`FEEDBACK_DB`, `ADS_DB`, `REQUESTS_DB`, `CARDS_DB`): always through
+- **Other tools' databases are read-only** (`FEEDBACK_DB`, `ADS_DB`, `REQUESTS_DB`, `CARDS_DB`, `ASSETS_DB`): always through
   `readOnly()`; `npm run check` enforces it. **Never implement deletion of live data.** Only backup files under
   `backups/` in R2 are deleted, by the retention rules.
 - **Own data** (D1 `yondr-ops`): schema changes additive and idempotent (`IF NOT EXISTS`, `ADDED_COLUMNS`);

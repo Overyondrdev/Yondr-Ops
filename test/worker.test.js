@@ -167,7 +167,7 @@ test('backups: listed for admins, personal-data downloads for owners only, strea
   const run = await call('/api/backups/run', { method: 'POST', as: OWNER });
   assert.equal(run.status, 202);
   const list = (await call('/api/backups')).data;
-  assert.equal(list.backups.length, 5);
+  assert.equal(list.backups.length, 6);
   const fb = list.backups.find((b) => b.db === 'yondr-feedback');
   const cards = list.backups.find((b) => b.db === 'yondr-christmas-cards');
   const dl = await call(`/api/backups/${fb.id}/download`);
@@ -272,7 +272,7 @@ test('the cron handler runs monitoring every 5 minutes and backups at 03:17', as
   assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM runs WHERE kind = 'monitor'").first()).n, 1);
   await worker.scheduled({ cron: '17 3 * * *', scheduledTime: Date.parse('2026-11-27T03:17:00Z') }, env, ctx);
   await Promise.all(waits);
-  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM backups WHERE status = 'ok'").first()).n, 5);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM backups WHERE status = 'ok'").first()).n, 6);
 });
 
 test('schema is idempotent', async () => {
