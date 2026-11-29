@@ -38,7 +38,7 @@ if (!readFileSync(join(ROOT, 'src/yondr-session.js'), 'utf8').includes('Source o
   problems.push('src/yondr-session.js: must be an unchanged copy of overyondr-website-v1/auth/src/session.js');
 
 // 4. Other tools' databases are only ever read: every use must go through readOnly() (src/readonly.js).
-const FOREIGN = /env\.(FEEDBACK_DB|ADS_DB|REQUESTS_DB|CARDS_DB)\b/g;
+const FOREIGN = /env\.(FEEDBACK_DB|ADS_DB|REQUESTS_DB|CARDS_DB|ASSETS_DB)\b/g;
 for (const f of files.filter((f) => f.startsWith('src/') && f.endsWith('.js'))) {
   const lines = readFileSync(join(ROOT, f), 'utf8').split('\n');
   lines.forEach((line, i) => {
@@ -74,7 +74,7 @@ for (const f of files.filter((f) => f.startsWith('src/') && f.endsWith('.js') &&
     if (/^\s*\/\//.test(line)) return;
     if (DROP.test(line)) {
       if (f !== 'src/drill.js') problems.push(`${f}:${i + 1}: DROP is only allowed in src/drill.js, on the scratch database DRILL_DB`);
-      else if (!/\bdrill\.prepare\(/.test(line) || /env\.(DB|FEEDBACK_DB|ADS_DB|REQUESTS_DB|CARDS_DB)\b/.test(line)) problems.push(`${f}:${i + 1}: DROP must run on the drill handle (env.DRILL_DB) only`);
+      else if (!/\bdrill\.prepare\(/.test(line) || /env\.(DB|FEEDBACK_DB|ADS_DB|REQUESTS_DB|CARDS_DB|ASSETS_DB)\b/.test(line)) problems.push(`${f}:${i + 1}: DROP must run on the drill handle (env.DRILL_DB) only`);
     }
     for (const m of line.matchAll(/\bDELETE\s+FROM\s+([\w"]+)/gi)) {
       if (!DELETE_OK.has(m[1].replace(/"/g, ''))) problems.push(`${f}:${i + 1}: DELETE FROM ${m[1]} is not allowed (only ops' own bookkeeping tables: ${[...DELETE_OK].join(', ')})`);

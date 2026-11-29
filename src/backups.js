@@ -14,6 +14,7 @@ import { getSettings } from './settings.js';
 export const BACKUP_DATABASES = [
   { name: 'yondr-feedback', binding: 'FEEDBACK_DB' },
   { name: 'yondr-ad-portal-db', binding: 'ADS_DB' },
+  { name: 'yondr-asset-library', binding: 'ASSETS_DB' },
   { name: 'yondr-marketing-requests-db', binding: 'REQUESTS_DB' },
   // Client names and postal addresses: personal data. Shorter backup retention (setting), owners-only download.
   { name: 'yondr-christmas-cards', binding: 'CARDS_DB', pii: true },

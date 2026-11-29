@@ -658,6 +658,7 @@ bucket `yondr-ops-backups` at `backups/<db>/<YYYY-MM-DD>.sql.gz`:
 | --- | --- | --- |
 | `yondr-feedback` | `FEEDBACK_DB` | also the admin list |
 | `yondr-ad-portal-db` | `ADS_DB` | |
+| `yondr-asset-library` | `ASSETS_DB` | Asset Library (read-only; backed up nightly) |
 | `yondr-marketing-requests-db` | `REQUESTS_DB` | |
 | `yondr-christmas-cards` | `CARDS_DB` | **personal data** (client names and addresses) |
 | `yondr-ops` | `DB` | this tool |

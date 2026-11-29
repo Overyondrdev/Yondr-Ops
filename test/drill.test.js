@@ -50,10 +50,10 @@ test('restore drill: only DRILL_DB is written or dropped; counts compared; perso
   const drillDb = fakeD1();
   drillDb.sqlite.exec('CREATE TABLE leftover (x); INSERT INTO leftover VALUES (1);'); // anything in the scratch DB is dropped first
   env.DRILL_DB = drillDb;
-  for (const b of ['FEEDBACK_DB', 'ADS_DB', 'REQUESTS_DB', 'CARDS_DB']) env[b] = spy(env[b], log, b);
+  for (const b of ['FEEDBACK_DB', 'ADS_DB', 'REQUESTS_DB', 'CARDS_DB', 'ASSETS_DB']) env[b] = spy(env[b], log, b);
   const r = await runDrills(env, { triggeredBy: OWNER, nowMs: Date.parse('2026-12-01T03:30:00Z') });
   assert.equal(r.failed, 0, JSON.stringify(r.results.filter((x) => x.status !== 'ok')));
-  assert.equal(r.ok, 5);
+  assert.equal(r.ok, 6);
   assert.deepEqual(log, [], 'the live databases are not touched at all by the drill');
   const drills = rows(env.DB, 'SELECT * FROM restore_drills ORDER BY id');
   const fb = drills.find((d) => d.db === 'yondr-feedback');

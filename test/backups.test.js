@@ -72,7 +72,7 @@ test('nightly run: every database to R2, logged; a failure alerts owners/subscri
   env.BACKUPS.map.set('backups/yondr-feedback/2026-09-01.sql.gz', { bytes: new Uint8Array(1), opts: {} }); // 1st of the month: kept for 12 months
   env.BACKUPS.map.set('backups/yondr-christmas-cards/2026-09-01.sql.gz', { bytes: new Uint8Array(1), opts: {} }); // personal data: deleted after 30 days
   const r = await runBackups(env, { nowMs: now });
-  assert.equal(r.ok, 4);
+  assert.equal(r.ok, 5);
   assert.equal(r.failed, 1);
   assert.ok(env.BACKUPS.map.has('backups/yondr-christmas-cards/2026-11-27.sql.gz'));
   assert.ok(env.BACKUPS.map.has('backups/yondr-feedback/2026-09-01.sql.gz'));
