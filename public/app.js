@@ -70,8 +70,6 @@
     d.appendChild(body);
     d.appendChild(h('div', { class: 'actions' }, [btn('Cancel', function () { d.close(); }), ok]));
     d.addEventListener('close', function () {
-      var box = document.getElementById('ypp-list'); // the people picker's list (pickerHome) must outlive the dialog
-      if (box && d.contains(box)) document.body.appendChild(box);
       d.remove();
     });
     document.body.appendChild(d);
@@ -512,18 +510,7 @@
     el.value = value == null ? '' : value; return el;
   }
   // Person fields use the shared Yondr directory picker (https://auth.overyondrdev.com/people-picker.js, loaded in
-  // index.html): <input data-people>. Its one suggestion list lives in <body>, which a modal <dialog> (top layer)
-  // covers, so while a person field inside an open dialog is in use the list is moved into that dialog, and back to
-  // <body> when the dialog closes (dialog()).
-  function pickerHome(e) {
-    var t = e.target, box = document.getElementById('ypp-list');
-    if (!box || !t || !t.matches || !t.matches('input[data-people]')) return;
-    var home = t.closest('dialog[open]') || document.body;
-    if (box.parentNode !== home) home.appendChild(box);
-  }
-  document.addEventListener('focusin', pickerHome);
-  document.addEventListener('input', pickerHome);
-  document.addEventListener('keydown', pickerHome);
+  // index.html): <input data-people>. It shows its suggestion list inside an open modal <dialog> itself.
   function stateDot(st) { return { ok: 'green', up: 'green', fail: 'red', down: 'red', degraded: 'amber', unknown: 'grey' }[st] || 'grey'; }
   function stateLabel(st) { return { ok: 'Working', up: 'Working', fail: 'Problem', down: 'Down', degraded: 'Not quite right', unknown: 'Not checked yet' }[st] || st; }
 

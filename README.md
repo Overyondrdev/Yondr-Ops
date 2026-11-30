@@ -228,8 +228,8 @@ loading, empty and error states.
 (`https://auth.overyondrdev.com/people-picker.js`, `<input data-people>`; overyondr-website-v1 docs/PLATFORM.md §8):
 type a letter or two, pick with ↓/↑ and Enter. Only the Alerts field also takes outside addresses
 (`data-people-external`; owners only, as before). The fields still accept a typed address, and the server checks
-them exactly as before. In a modal dialog the picker's list is moved into the dialog while it is used (`pickerHome` in
-`public/app.js`), so it isn't hidden behind the dialog.
+them exactly as before. In a modal dialog the shared picker shows its list inside the dialog itself, so it isn't
+hidden behind it.
 
 | Page | What | Who |
 | --- | --- | --- |
