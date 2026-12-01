@@ -157,3 +157,36 @@ test('quarterly access review: first weekday of Jan/Apr/Jul/Oct, once per quarte
   assert.match(issue.description, /\[ \] ben\.admin@overyondr\.com — feedback: admin — last seen never — NOT SEEN FOR 90\+ DAYS/);
   assert.ok(env.EMAIL.sent.some((m) => m.to === OWNER && /Quarterly access review/.test(m.subject)));
 });
+
+test('restore drill: the scratch database is emptied even when its tables reference each other (foreign keys)', async () => {
+  env.CARDS_DB.sqlite.exec("CREATE TABLE addresses (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO addresses (name) VALUES ('Client A');");
+  env.ADS_DB.sqlite.exec(`CREATE TABLE sets (id INTEGER PRIMARY KEY, name TEXT);
+    CREATE TABLE ads (id INTEGER PRIMARY KEY, set_id INTEGER NOT NULL REFERENCES sets(id), title TEXT);
+    INSERT INTO sets (id, name) VALUES (1, 'Set'); INSERT INTO ads (set_id, title) VALUES (1, 'x'), (1, 'y');`);
+  await runBackups(env, { force: true, nowMs: Date.parse('2026-12-01T03:17:00Z') });
+  const drillDb = fakeD1();
+  drillDb.sqlite.exec('PRAGMA foreign_keys = ON; CREATE TABLE p (id INTEGER PRIMARY KEY); CREATE TABLE c (id INTEGER PRIMARY KEY, p_id INTEGER REFERENCES p(id)); INSERT INTO p VALUES (1); INSERT INTO c VALUES (1, 1);');
+  env.DRILL_DB = drillDb;
+  const r = await runDrills(env, { triggeredBy: OWNER, nowMs: Date.parse('2026-12-01T03:30:00Z') });
+  assert.equal(r.failed, 0, JSON.stringify(r.results.filter((x) => x.status !== 'ok').map((x) => [x.db, x.detail])));
+  const cards = rows(env.DB, "SELECT pii_dropped FROM restore_drills WHERE db = 'yondr-christmas-cards'")[0];
+  assert.equal(cards.pii_dropped, 1);
+  assert.deepEqual(rows(drillDb, "SELECT name FROM sqlite_master WHERE name = 'addresses'"), [], 'no personal data left in the scratch database');
+});
+
+test('backup file: tables first, parent rows before child rows, and the whole file restores into an empty database', async () => {
+  const { dumpDatabase } = await import('../src/backups.js');
+  const { DatabaseSync } = await import('node:sqlite');
+  const src = fakeD1();
+  src.sqlite.exec(`PRAGMA foreign_keys = ON; CREATE TABLE zones (id INTEGER PRIMARY KEY, name TEXT);
+    CREATE TABLE assets (id INTEGER PRIMARY KEY, zone_id INTEGER NOT NULL REFERENCES zones(id), title TEXT);
+    INSERT INTO zones VALUES (1, 'Z'); INSERT INTO assets (zone_id, title) VALUES (1, 'a'), (1, 'b');`);
+  let sql = '';
+  for await (const part of dumpDatabase(src)) sql += part;
+  assert.ok(sql.indexOf('CREATE TABLE zones') < sql.indexOf('INSERT INTO "assets"'), 'every table is created before any rows');
+  assert.ok(sql.indexOf('INSERT INTO "zones"') < sql.indexOf('INSERT INTO "assets"'), 'parent rows come first');
+  const fresh = new DatabaseSync(':memory:');
+  fresh.exec('PRAGMA foreign_keys = ON;');
+  fresh.exec(sql);
+  assert.equal(fresh.prepare('SELECT COUNT(*) AS n FROM assets').get().n, 2);
+});

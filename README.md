@@ -310,7 +310,9 @@ default 20) in 15 minutes for one project sends `client_errors_spike`, at most o
 Proves the backups restore. On the **1st of each month**, right after the nightly backups (the same 03:17 cron), and on
 demand (**Backups → Run restore drill now**, owners): for each database, the latest good backup is loaded from R2 into
 the scratch D1 **`yondr-ops-restore-drill`** (binding `DRILL_DB`): every table, view and trigger there is dropped first,
-the backup SQL runs in batches of 200 statements, and the restored tables and per-table row counts are compared with what
+the backup SQL runs in batches of 200 statements (tables first, then rows with referenced tables before the tables that
+point to them, `src/restore-order.js`, so older backup files restore too; foreign-key checks deferred to the end of each
+batch, also when the scratch tables are dropped), and the restored tables and per-table row counts are compared with what
 the backup recorded (`backups.table_stats`; older backups: table list and total rows). Results in `restore_drills`
 (Backups page, Overview, weekly backup digest); a failure sends `restore_drill_failed`. **Christmas cards** (personal
 data): restored, counted, and its tables are **dropped again straight away**, also when the drill fails (`pii_dropped`).
@@ -693,7 +695,10 @@ npx wrangler d1 execute yondr-feedback-restore --remote --command "SELECT COUNT(
    run the file against it. For "undo the last hour" on the *live* database, D1 **Time Travel** is usually better:
    `npx wrangler d1 time-travel restore <db> --timestamp=<ISO time>` (30 days, no backup needed).
 
-Each file starts with `PRAGMA defer_foreign_keys = true;`, then tables, rows, then indexes, triggers and views.
+Each file starts with `PRAGMA defer_foreign_keys = true;`, then every table, then the rows (referenced tables' rows
+before the tables that point to them, since 1 Dec 2026), then indexes, triggers and views. Files written before then put
+each table's rows straight after its table, in alphabetical order; to restore one of those by hand, run the drill's
+`restoreOrder()` over it first, or create all tables before running the rows.
 
 ## Security model
 
