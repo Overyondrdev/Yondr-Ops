@@ -8,6 +8,7 @@
 import { dispatch } from './alerts.js';
 import { weeklyBackupDigest } from './digest.js';
 import { readOnly } from './readonly.js';
+import { parentsFirst, referencedTables } from './restore-order.js';
 import { ensureSchema } from './schema.js';
 import { getSettings } from './settings.js';
 
@@ -44,10 +45,15 @@ export async function* dumpDatabase(db, stats = { tables: 0, rows: 0 }) {
     WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND tbl_name NOT LIKE '_cf_%'
     ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 WHEN 'view' THEN 2 ELSE 3 END, name`).all();
   yield `-- Backup by yondr-ops at ${new Date().toISOString()}\n-- Restore into an EMPTY database: wrangler d1 execute <db> --remote --file=<this file, unzipped>\nPRAGMA defer_foreign_keys = true;\n`;
-  for (const t of objects.filter((o) => o.type === 'table')) {
+  // Every table first, then the rows with referenced (parent) tables before the tables that point to them, so the file
+  // restores into an empty database even where a table's foreign key points to one later in the alphabet.
+  const tableObjs = objects.filter((o) => o.type === 'table');
+  for (const t of tableObjs) yield `\n${t.sql};\n`;
+  const byName = new Map(tableObjs.map((t) => [t.name, t]));
+  const ordered = parentsFirst(tableObjs.map((t) => ({ name: t.name, refs: referencedTables(t.sql) }))).map((n) => byName.get(n));
+  for (const t of ordered) {
     stats.tables++;
     if (stats.perTable) stats.perTable[t.name] = 0;
-    yield `\n${t.sql};\n`;
     let lastRowid = null;
     let offset = 0;
     let useRowid = true;

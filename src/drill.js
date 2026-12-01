@@ -11,6 +11,7 @@
 import { dispatch } from './alerts.js';
 import { BACKUP_DATABASES } from './backups.js';
 import { DASHBOARD_URL } from './checks.js';
+import { restoreOrder } from './restore-order.js';
 import { getSettings } from './settings.js';
 
 export const DRILL_BATCH = 200;
@@ -95,7 +96,10 @@ export async function wipeDrill(env) {
   const stmts = results.sort((a, b) => order[a.type] - order[b.type])
     .map((o) => drill.prepare(`DROP ${o.type.toUpperCase()} IF EXISTS ${q(o.name)}`));
   if (!stmts.length) return 0;
-  await drill.batch([drill.prepare('PRAGMA foreign_keys = OFF'), ...stmts]);
+  // D1 runs a batch as one transaction, where PRAGMA foreign_keys = OFF has no effect: dropping a table that another
+  // restored table references then fails (SQLITE_CONSTRAINT_FOREIGNKEY). Deferring the checks to the end of the batch
+  // works, because by then every table is gone.
+  await drill.batch([drill.prepare('PRAGMA defer_foreign_keys = true'), ...stmts]);
   return stmts.length;
 }
 
@@ -130,11 +134,12 @@ export async function drillOne(env, spec, { triggeredBy = 'monthly', nowMs = Dat
   try {
     const obj = await env.BACKUPS.get(backup.object_key);
     if (!obj) throw new Error(`The backup file ${backup.object_key} is missing from R2.`);
-    const statements = splitSql(await gunzipText(obj.body));
+    const statements = restoreOrder(splitSql(await gunzipText(obj.body)));
     await wipeDrill(env);
     const drill = drillHandle(env);
     for (let i = 0; i < statements.length; i += DRILL_BATCH) {
-      await drill.batch(statements.slice(i, i + DRILL_BATCH).map((s) => drill.prepare(s)));
+      // The backup's own PRAGMA defer_foreign_keys line is skipped by splitSql; each batch is its own transaction.
+      await drill.batch([drill.prepare('PRAGMA defer_foreign_keys = true'), ...statements.slice(i, i + DRILL_BATCH).map((s) => drill.prepare(s))]);
     }
     const actual = await countTables(env);
     const stats = backup.table_stats ? JSON.parse(backup.table_stats) : null;
