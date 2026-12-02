@@ -107,10 +107,16 @@ Its status endpoint needs a signed-in session, so ops reads the key `directory:m
 | State | Result |
 | --- | --- |
 | Never synced, or the error says "Not set up" | "not checked" (unknown): "Directory not set up yet (service account key missing)." No alert |
-| Last sync OK, last successful sync ≤ 13 hours ago | fine: "103 people, last updated …" |
+| Last sync OK, last successful sync ≤ 13 hours ago | fine: "103 people, last updated … via …" |
 | Last sync failed (`ok: false`) | configuration changed (warning) with the error text |
 | Update held back (`guard: true`: it would have removed more than 20 % of people at once) | configuration changed (warning): "People directory update held back" |
 | Last successful sync > 13 hours ago | configuration changed (warning): "People directory is out of date" |
+
+Every message says **which source fed the directory last** (`directory:meta.source`): *the service account*
+(yondr-auth's own sync with `DIRECTORY_SA_KEY`) or *the owner's Google connection (scheduled Claude task)*, e.g.
+"106 people, last updated … via the service account". When the service account tried and failed while the list still
+comes from the owner's connection (`last_attempt_source` ≠ `source`), the failure says so. The Overview's
+`directory` has `source` and `source_label`; the daily digest line ends "…, via the service account.".
 
 With the `CF_API_TOKEN` secret (without it these show "not checked" and never alert):
 

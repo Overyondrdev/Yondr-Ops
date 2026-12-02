@@ -92,7 +92,7 @@ test('overview and daily digest show the directory', async () => {
   const meta = good({ last_change: { at: hAgo(3), added: [NEWBIE], removed: [], changed: [] } });
   const env = await makeEnv({ DIRECTORY: readOnlyKv({ [KV_META]: meta, [KV_DATA]: { people: [{ email: NEWBIE, name: 'Dee New', title: 'Director' }] } }) });
   const o = await overview(env, { nowMs: NOW });
-  assert.deepEqual({ ...o.directory, detail: undefined }, { bound: true, status: 'ok', title: null, detail: undefined, active: 103, last_ok: hAgo(2) });
+  assert.deepEqual({ ...o.directory, detail: undefined }, { bound: true, status: 'ok', title: null, detail: undefined, active: 103, last_ok: hAgo(2), source: null, source_label: null });
 
   subscribe(env, ADMIN, ['daily_digest']);
   const settings = await getSettings(env.DB);
@@ -106,4 +106,16 @@ test('overview and daily digest show the directory', async () => {
   const second = JSON.stringify(env.EMAIL.sent);
   assert.match(second, /Directory: 103 people\./);
   assert.doesNotMatch(second, /Dee New/);
+});
+
+test('directory check: says which source fed the directory last (service account or the owner\'s connection)', () => {
+  const sa = evaluateDirectory(good({ source: 'service-account' }), NOW);
+  assert.match(sa.detail, /^103 people, last updated 2026-11-27 10:00 UTC via the service account\.$/);
+  const oc = evaluateDirectory(good({ source: 'owner-connector', last_ok: hAgo(14) }), NOW);
+  assert.match(oc.detail, /via the owner's Google connection \(scheduled Claude task\)\); .*Check the scheduled Claude task/);
+  // Service account set up but failing; the list still comes from the owner's connection.
+  const f = evaluateDirectory(good({ ok: false, source: 'owner-connector', last_attempt_source: 'service-account', error: "Couldn't read the sheet (403)." }), NOW);
+  assert.equal(f.ok, false);
+  assert.match(f.detail, /failed \(this attempt: the service account; the list still comes from the owner's Google connection/);
+  assert.deepEqual(directoryDigestLine(good({ source: 'service-account' }), [], hAgo(1)), ['Directory: 103 people, via the service account.']);
 });
