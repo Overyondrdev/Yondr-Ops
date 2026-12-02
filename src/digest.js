@@ -1,6 +1,7 @@
 // Digests: the daily summary (first monitoring run after daily_digest_hour_utc) and the weekly backup summary
 // (Mondays, after the nightly backups).
 import { dispatch } from './alerts.js';
+import { awaitingList } from './approval.js';
 import { digestLine, loadBudget } from './budget.js';
 import { DASHBOARD_URL } from './checks.js';
 import { directoryDigestLine, readMeta, readPeople } from './directory.js';
@@ -30,6 +31,11 @@ export async function maybeDailyDigest(env, settings, nowMs) {
   const okB = backups.filter((b) => b.status === 'ok').length;
   lines.push(`Backups: ${okB} of ${backups.length} succeeded${backups.length - okB ? `, ${backups.length - okB} failed` : ''}.`);
   lines.push(`Alerts sent: ${alerts.n}.`);
+  const awaiting = await awaitingList(db).catch(() => []);
+  if (awaiting.length) {
+    lines.push(`Auto-fixes waiting for an owner's approval: ${awaiting.length} (approve or reject: ${DASHBOARD_URL}/#autofix).`);
+    for (const a of awaiting) lines.push(`• #${a.id} ${a.title}${a.awaiting_at ? ` (waiting since ${a.awaiting_at.slice(0, 16).replace('T', ' ')} UTC)` : ''}`);
+  }
   if (fixes.length) { lines.push(`Auto-fixes updated: ${fixes.length}.`); for (const f of fixes) lines.push(`• ${f.title} (${f.status})`); }
   const budget = await loadBudget(db, settings, nowMs).catch(() => null);
   if (budget) lines.push(digestLine(budget));

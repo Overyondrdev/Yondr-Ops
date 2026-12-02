@@ -22,7 +22,7 @@ import { getSettings } from './settings.js';
 const TYPES = ['bug', 'design', 'content', 'idea', 'question', 'praise', 'other'];
 const PRIORITIES = ['low', 'normal', 'high', 'critical'];
 // Once a fix is under way (or done), feedback edits don't restart it; people take it from there.
-const ENGAGED = new Set(['fixing', 'pr_open', 'checks_failed', 'merged', 'deployed', 'verified', 'failed', 'reverted']);
+const ENGAGED = new Set(['fixing', 'pr_open', 'awaiting_approval', 'approved', 'owner_rejected', 'checks_failed', 'merged', 'deployed', 'verified', 'failed', 'reverted']);
 export const UNKNOWN_REPO = 'unknown';
 
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -276,7 +276,7 @@ export async function startFix(env, id, { settings, nowMs = Date.now() } = {}) {
     await db.prepare('UPDATE autofixes SET issue_url = ?, updated_at = ? WHERE id = ?').bind(issue.html_url, now, id).run();
     await addEvent(db, id, 'yondr-ops', 'fixing', `Opened issue #${issue.number} (${issue.html_url}) with label ${labels.join(' + ')}: the repository's auto-fix workflow starts.`);
     const updated = await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(id).first();
-    await alertFor(env, updated, 'autofix_started', settings, { detail: `Issue: ${issue.html_url}`, done: 'A GitHub issue was opened; Claude Code works on it in a pull request, which merges by itself only if every check passes.' });
+    await alertFor(env, updated, 'autofix_started', settings, { detail: `Issue: ${issue.html_url}`, done: 'A GitHub issue was opened; Claude Code works on it in a pull request. Once the checks pass, the fix waits for an owner to approve it in Ops before it goes live.' });
     return true;
   } catch (e) {
     const attempts = (entry.attempts || 0) + 1;

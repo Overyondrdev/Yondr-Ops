@@ -9,8 +9,9 @@
   var ISSUE_ST = { open: 'Open', in_progress: 'In progress', blocked: 'Blocked', resolved: 'Resolved', wont_fix: 'Won\'t fix' };
   var SOURCES = { manual: 'Manual', incident: 'Incident', feedback: 'Feedback', autofix: 'Auto-fix', deploy: 'Deploy', security: 'Security' };
   var SEV = { info: 'Info', warning: 'Warning', high: 'High', critical: 'Critical' };
-  var AF_STATUS = { queued: 'Queued', triaged: 'Triaged', fixing: 'Fixing', pr_open: 'PR open', checks_failed: 'Checks failed', merged: 'Merged',
-    deployed: 'Deployed', verified: 'Verified', failed: 'Failed', reverted: 'Reverted', rejected: 'Rejected' };
+  var AF_STATUS = { queued: 'Queued', triaged: 'Triaged', fixing: 'Fixing', pr_open: 'PR open', awaiting_approval: 'Waiting for approval', approved: 'Approved',
+    checks_failed: 'Checks failed', merged: 'Merged', deployed: 'Deployed', verified: 'Verified', failed: 'Failed', reverted: 'Reverted', rejected: 'Not a bug',
+    owner_rejected: 'Rejected by owner' };
   var S = { me: null, view: 'overview', data: {}, drawer: null, afAll: false, issueFilter: { status: 'active' }, directory: null, paused: false, sub: null };
 
   // ------------------------------------------------------------- helpers
@@ -314,11 +315,22 @@
   }
 
   // ------------------------------------------------------------- Auto-fixes
-  function afPill(s) { return pill(AF_STATUS[s] || s, s === 'failed' || s === 'checks_failed' ? 'st-fail' : s === 'merged' || s === 'deployed' || s === 'verified' ? 'st-ok' : s === 'reverted' || s === 'rejected' ? 'st-skipped' : 'st-neutral'); }
+  function afPill(s) { return pill(AF_STATUS[s] || s, s === 'failed' || s === 'checks_failed' ? 'st-fail' : s === 'merged' || s === 'deployed' || s === 'verified' ? 'st-ok' : s === 'reverted' || s === 'rejected' || s === 'owner_rejected' ? 'st-skipped' : s === 'awaiting_approval' ? 'st-wait' : 'st-neutral'); }
+  // "1 fix waiting for your approval": Overview and Auto-fixes (owners approve each fix before it goes live).
+  function awaitingBanner(list) {
+    if (!list || !list.length) return null;
+    var n = list.length;
+    return h('div', { class: 'banner wait', role: 'status' }, [
+      h('b', { text: n + (n === 1 ? ' fix' : ' fixes') + ' waiting for ' + (isOwner() ? 'your' : 'an owner\'s') + ' approval' }),
+      ' — nothing goes live until an owner approves it. ',
+      h('span', { class: 'links' }, list.map(function (a) {
+        return h('a', { href: '#autofix/' + a.id, onclick: function (e) { e.preventDefault(); if (S.view !== 'autofix') { S.view = 'autofix'; history.replaceState(null, '', '#autofix'); load().then(function () { openAutofix(a.id); }); } else openAutofix(a.id); } }, ['#' + a.id + ' ' + a.title]);
+      }))]);
+  }
   function viewAutofix(d) {
     var rows = d.autofixes.map(function (a) {
       return h('button', { type: 'button', class: 'row click', onclick: function () { openAutofix(a.id); } }, [
-        h('span', { class: 'dot ' + (a.status === 'failed' || a.status === 'checks_failed' ? 'red' : a.status === 'reverted' ? 'amber' : 'green'), 'aria-hidden': 'true' }),
+        h('span', { class: 'dot ' + (a.status === 'failed' || a.status === 'checks_failed' ? 'red' : a.status === 'reverted' || a.status === 'awaiting_approval' ? 'amber' : a.status === 'owner_rejected' ? 'grey' : 'green'), 'aria-hidden': 'true' }),
         h('div', {}, [h('div', { class: 't', text: '#' + a.id + ' ' + a.title }), h('div', { class: 'm' }, [h('span', { text: a.repo.replace('Overyondrdev/', '') }),
           a.classification ? h('span', { text: a.classification }) : null, a.feedback_id ? h('span', { text: 'Feedback #' + a.feedback_id }) : null, h('span', { text: 'Updated ' + ago(a.updated_at) })])]),
         h('div', { class: 'act' }, [afPill(a.status)]),
@@ -329,8 +341,9 @@
       ? h('div', { class: 'banner red', role: 'alert', text: 'Auto-fix is paused: this month\'s spend reached the pause level (' + money(c.budget.pause_at) + '). Bugs are triaged and queued, nothing starts until an owner approves more spend (Spend, below). Reverting still works.' })
       : h('div', { class: 'banner' + (c.autofix_enabled ? '' : ' red'), text: c.autofix_enabled ? 'The auto-fix engine is allowed to work (Settings): up to ' + c.autofix_max_per_hour + ' queued fixes an hour, critical ones straight away.' : 'The auto-fix engine is switched off (Settings): bugs are triaged and queued, nothing starts. Reverting still works.' });
     var all = h('input', { type: 'checkbox', id: 'af-all', checked: S.afAll, onchange: function () { S.afAll = all.checked; load(); } });
-    return h('div', {}, [head('Auto-fixes', 'Every feedback item the feedback tool reports is triaged here. Only objective bugs are fixed automatically (critical ones straight away, the others queued); subjective ones wait for a person. Every step is logged, and any merged fix can be reverted with one click.'),
-      banner,
+    var waiting = d.autofixes.filter(function (a) { return a.status === 'awaiting_approval'; });
+    return h('div', {}, [head('Auto-fixes', 'Every feedback item the feedback tool reports is triaged here. Only objective bugs are fixed automatically (critical ones straight away, the others queued); subjective ones wait for a person. A finished fix goes live only after an owner approves it here. Every step is logged, and any merged fix can be reverted with one click.'),
+      awaitingBanner(waiting), banner,
       h('p', {}, [all, h('label', { for: 'af-all', text: ' Also show items that are not bugs (rejected)' })]),
       rows.length ? h('div', { class: 'list' }, rows) : h('div', { class: 'empty', text: 'Nothing here yet. Feedback appears once the feedback tool reports it.' }),
       spendPanel(d.spend)]);
@@ -405,20 +418,84 @@
       if (a.merge_sha) links.push(h('a', { class: 'btn', href: 'https://github.com/' + a.repo + '/commit/' + a.merge_sha, target: '_blank', rel: 'noopener' }, ['Commit ' + a.merge_sha.slice(0, 7)]));
       if (a.revert_pr_url && a.revert_pr_url !== 'pending') links.push(h('a', { class: 'btn', href: a.revert_pr_url, target: '_blank', rel: 'noopener' }, ['Revert PR']));
       var canRevert = ['merged', 'deployed', 'verified'].indexOf(a.status) >= 0 && !a.revert_pr_url;
+      var approval = a.status === 'awaiting_approval' ? h('section', { class: 'approval', 'aria-labelledby': 'appr-title', 'aria-busy': 'true' }, [
+        h('h3', { class: 'group', id: 'appr-title', text: 'Waiting for approval' }), h('p', { class: 'muted', text: 'Loading the bug, the change and the checks…' })]) : null;
       var content = h('div', {}, [
         h('div', { class: 'links' }, [afPill(a.status)].concat(links)),
         h('dl', { class: 'kv' }, [h('dt', { text: 'Repository' }), h('dd', { text: a.repo }), h('dt', { text: 'Project' }), h('dd', { text: a.project || '—' }),
           h('dt', { text: 'Classification' }), h('dd', { text: (a.classification || '—') + (a.classified_by ? ' (' + (a.classified_by === 'ai' ? 'Workers AI' : a.classified_by) + ')' : '') + (a.classification_reason ? ': ' + a.classification_reason : '') }),
           a.verify_detail ? h('dt', { text: 'Verification' }) : null, a.verify_detail ? h('dd', { text: a.verify_detail }) : null,
           h('dt', { text: 'Severity' }), h('dd', { text: a.severity || '—' }), h('dt', { text: 'Created' }), h('dd', { text: when(a.created_at) }),
+          a.approved_at ? h('dt', { text: 'Approved' }) : null, a.approved_at ? h('dd', { text: when(a.approved_at) + ' by ' + a.approved_by }) : null,
           a.reverted_at ? h('dt', { text: 'Reverted' }) : null, a.reverted_at ? h('dd', { text: when(a.reverted_at) + ' by ' + a.reverted_by }) : null]),
+        approval,
         classifyButtons(a),
         canRevert ? h('p', {}, [btn('Revert this fix', function () { revertDialog(a); }, 'danger')]) : null,
         h('h3', { class: 'group', text: 'Timeline (audit log)' }),
         h('ol', { class: 'timeline' }, a.events.map(function (e) { return h('li', {}, [h('div', {}, [h('div', { text: e.message }), h('div', { class: 'who', text: when(e.created_at) + ' · ' + e.actor + (e.status ? ' · ' + (AF_STATUS[e.status] || e.status) : '') })])]); })),
       ]);
       openDrawer('#' + a.id + ' ' + a.title, content);
+      if (approval) api('autofix/' + id + '/approval').then(function (d) { fillApproval(approval, a, d); })
+        .catch(function (er) { approval.removeAttribute('aria-busy'); approval.lastChild.textContent = 'Couldn\'t load the details: ' + er.message; });
     })();
+  }
+  // What the owner needs to decide: the bug as reported, the change (files, +/- lines), the checks, the page.
+  function fillApproval(box, a, d) {
+    var bug = d.bug || {};
+    var pr = d.pr; var ch = d.checks;
+    var chPill = !ch ? pill('Unknown', 'st-skipped') : ch.state === 'passed' ? pill('All checks passed', 'st-ok') : ch.state === 'failed' ? pill('A check failed', 'st-fail') : ch.state === 'pending' ? pill('Checks running', 'st-wait') : pill('No checks', 'st-skipped');
+    var kids = [h('h3', { class: 'group', id: 'appr-title', text: 'Waiting for approval' }),
+      h('p', { text: 'This fix passed the auto-fix guard. It goes live only when an owner clicks Approve and publish: Ops then turns on auto-merge, GitHub merges once the required checks pass, the site redeploys, and Ops watches it for 15 minutes (revert stays available).' }),
+      h('h4', { text: 'The bug, as reported' }),
+      h('blockquote', { class: 'bugtext' }, [bug.title && bug.title !== bug.message ? h('b', { text: bug.title }) : null, bug.title && bug.title !== bug.message ? h('br') : null, bug.message || '—']),
+      h('dl', { class: 'kv' }, [
+        h('dt', { text: 'Page' }), h('dd', {}, [bug.url ? h('a', { href: bug.url, target: '_blank', rel: 'noopener' }, [bug.page_title || bug.url]) : '—']),
+        bug.expected ? h('dt', { text: 'Expected' }) : null, bug.expected ? h('dd', { text: bug.expected }) : null,
+        bug.actual ? h('dt', { text: 'Actual' }) : null, bug.actual ? h('dd', { text: bug.actual }) : null,
+        h('dt', { text: 'Screenshots' }), h('dd', {}, bug.screenshots && bug.screenshots.length ? bug.screenshots.map(function (u, i) { return h('a', { class: 'gap', href: u, target: '_blank', rel: 'noopener' }, ['Screenshot ' + (i + 1)]); }) : ['none']),
+        bug.feedback_url ? h('dt', { text: 'Feedback' }) : null, bug.feedback_url ? h('dd', {}, [h('a', { href: bug.feedback_url, target: '_blank', rel: 'noopener' }, ['Open in the feedback tool'])]) : null])];
+    if (d.error) kids.push(h('div', { class: 'banner red', role: 'alert', text: d.error }));
+    if (pr) {
+      kids.push(h('h4', {}, ['The change ', h('span', { class: 'muted small', text: '(' + pr.changed_files + (pr.changed_files === 1 ? ' file, ' : ' files, ') }), h('span', { class: 'plus small', text: '+' + pr.additions }), ' ', h('span', { class: 'minus small', text: '−' + pr.deletions }), h('span', { class: 'muted small', text: ')' })]));
+      kids.push(h('div', { class: 'tablewrap' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['File', 'Added', 'Removed'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
+        h('tbody', {}, pr.files.map(function (f) { return h('tr', {}, [h('td', { class: 'code-text', text: f.filename }), h('td', { class: 'num plus', text: '+' + f.additions }), h('td', { class: 'num minus', text: '−' + f.deletions })]); }))])]));
+      kids.push(h('p', { class: 'links' }, [h('a', { class: 'btn', href: pr.files_url, target: '_blank', rel: 'noopener' }, ['See the diff (Files tab)']), h('a', { class: 'btn', href: pr.html_url, target: '_blank', rel: 'noopener' }, ['Pull request #' + pr.number])]));
+    }
+    kids.push(h('h4', {}, ['Checks ', chPill]));
+    if (ch && ch.runs.length) kids.push(h('ul', { class: 'plain small' }, ch.runs.map(function (r) {
+      return h('li', {}, [pill(r.status !== 'completed' ? 'running' : r.conclusion || '?', r.status !== 'completed' ? 'st-wait' : r.conclusion === 'success' || r.conclusion === 'skipped' || r.conclusion === 'neutral' ? 'st-ok' : 'st-fail'), ' ', r.url ? h('a', { href: r.url, target: '_blank', rel: 'noopener' }, [r.name]) : r.name]); })));
+    if (isOwner()) {
+      var canApprove = pr && pr.state === 'open' && !pr.merged && (!ch || ch.state !== 'failed');
+      kids.push(h('p', { class: 'links decide' }, [
+        btn('Approve and publish', function () { approveDialog(a, pr, ch); }, 'primary', { disabled: canApprove ? undefined : true }),
+        btn('Reject', function () { rejectDialog(a); }, 'danger')]));
+      if (!canApprove) kids.push(h('p', { class: 'small muted', text: pr ? 'It can\'t be published while a check fails or the pull request is closed.' : 'The pull request couldn\'t be read, so it can\'t be published from here yet.' }));
+    } else kids.push(h('p', { class: 'small muted', text: 'Only owners can approve or reject a fix. They have been told it is waiting.' }));
+    box.removeAttribute('aria-busy');
+    box.replaceChildren.apply(box, kids);
+  }
+  function approveDialog(a, pr, ch) {
+    dialog('Approve and publish this fix?', h('div', {}, [
+      h('p', { text: 'Ops turns on auto-merge for pull request #' + pr.number + ' in ' + a.repo + ' (' + pr.changed_files + (pr.changed_files === 1 ? ' file, +' : ' files, +') + pr.additions + ' −' + pr.deletions + ', commit ' + pr.head_sha.slice(0, 7) + '). GitHub merges it ' + (ch && ch.state === 'passed' ? 'now, as every check has passed' : 'once the required checks pass') + '; the site then redeploys and Ops watches it for 15 minutes.' }),
+      h('p', { class: 'muted', text: 'If anything breaks after the deploy, Ops reverts it automatically, and you can still revert it in one click. Your approval is recorded in the audit log.' }),
+    ]), 'Approve and publish', function () {
+      return api('autofix/' + a.id + '/approve', { method: 'POST', body: { head_sha: pr.head_sha } }).then(function (r) {
+        toast(r.mode === 'merged' ? 'Approved: merged, deploying now' : 'Approved: it merges once the checks pass');
+        closeDrawer(); load().then(function () { openAutofix(a.id); }); return r;
+      });
+    });
+  }
+  function rejectDialog(a) {
+    var reason = h('textarea', { class: 'input', id: 'reject-reason', rows: '3', maxlength: '500', 'aria-describedby': 'reject-help' });
+    dialog('Reject this fix?', h('div', { class: 'form' }, [
+      h('p', { text: 'Ops closes the pull request without merging. Nothing goes live; the bug goes back to a person (an issue is opened in Ops).' }),
+      h('div', { class: 'field' }, [h('label', { for: 'reject-reason', text: 'Why (optional)' }), reason,
+        h('small', { id: 'reject-help', text: 'Kept in Ops only; GitHub gets a short note without it.' })]),
+    ]), 'Reject the fix', function () {
+      return api('autofix/' + a.id + '/reject', { method: 'POST', body: { reason: reason.value } }).then(function (r) {
+        toast(r.closed ? 'Rejected: pull request closed' : 'Rejected (close the pull request in GitHub)'); closeDrawer(); load().then(function () { openAutofix(a.id); }); return r;
+      });
+    }, true);
   }
   function revertDialog(a) {
     dialog('Revert "' + a.title + '"?', h('div', {}, [
@@ -527,6 +604,7 @@
     var failing = d.sites.filter(function (x) { return x.status === 'fail'; }).length;
     var parts = [head('Overview', 'Everything at a glance. Each card links to its page. Updates every minute.')];
     if (!d.cloudflare_token) parts.push(h('div', { class: 'banner', text: 'CF_API_TOKEN is not set: deploys, server errors, setup gaps and Access seats can\'t be read.' }));
+    if (!d.autofix.error) parts.push(awaitingBanner(d.autofix.awaiting));
     parts.push(h('div', { class: 'grid kpis' }, [
       kpi(failing, 'Sites with a problem', failing > 0), kpi(d.incidents.open == null ? '—' : d.incidents.open, 'Open incidents'),
       kpi(d.issues.total == null ? '—' : d.issues.total, 'Open issues', (d.issues.critical || 0) > 0), kpi(d.alerts.sent_24h == null ? '—' : d.alerts.sent_24h, 'Alerts sent (24 h)'),
@@ -544,6 +622,7 @@
     var iss = d.issues.error ? [h('p', { text: d.issues.error })] : [h('div', { class: 'prio-row' }, ['critical', 'high', 'normal', 'low'].map(function (p) {
       return h('a', { class: 'prio-box pr-' + p, href: '#issues', onclick: function (e) { e.preventDefault(); S.issueFilter = { status: 'active', priority: p }; go('issues'); } }, [h('b', { text: String(d.issues[p] || 0) }), h('span', { text: PRIO[p] })]); }))];
     var af = d.autofix.error ? [h('p', { text: d.autofix.error })] : [
+      d.autofix.awaiting && d.autofix.awaiting.length ? h('p', {}, [h('a', { class: 'warn-text', href: '#autofix/' + d.autofix.awaiting[0].id }, [h('b', { text: d.autofix.awaiting.length + (d.autofix.awaiting.length === 1 ? ' fix' : ' fixes') + ' waiting for ' + (isOwner() ? 'your' : 'an owner\'s') + ' approval' })])]) : null,
       h('p', {}, [pill(d.autofix.paused ? 'Paused (budget)' : d.autofix.enabled ? 'On' : 'Off', d.autofix.paused ? 'st-fail' : d.autofix.enabled ? 'st-ok' : 'st-skipped')]),
       h('dl', { class: 'mini' }, [h('dt', { text: 'Spent this month' }), h('dd', { text: money(d.autofix.spent) + ' of ' + money(d.autofix.budget) }), h('dt', { text: 'Forecast' }), h('dd', { text: money(d.autofix.forecast) })])];
     var bk = d.backups.error ? [h('p', { text: d.backups.error })] : [table(['Database', 'Last good backup', 'Last drill'], d.backups.databases.map(function (b) {

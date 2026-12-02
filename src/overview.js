@@ -4,6 +4,7 @@
 //   - the latest deployment per Worker (Cloudflare API, cached; src/deploys.js)
 //   - feedback numbers (FEEDBACK_DB, read-only)
 // Each part fails on its own: one broken source shows as an error on its card, the rest still loads.
+import { awaitingList } from './approval.js';
 import { cached } from './cfcache.js';
 import { EXPECTED_SECRETS, WORKERS } from './checks.js';
 import { workerSecretNames } from './cloudflare.js';
@@ -50,7 +51,8 @@ export async function overview(env, { nowMs = Date.now() } = {}) {
     part(async () => {
       const b = await loadBudget(db, settings, nowMs);
       const { results } = await db.prepare("SELECT status, COUNT(*) AS n FROM autofixes WHERE status NOT IN ('rejected') AND updated_at >= ? GROUP BY status").bind(new Date(nowMs - 30 * DAY).toISOString()).all();
-      return { enabled: settings.autofix_enabled, paused: b.paused, spent: b.spent, forecast: b.forecast, budget: b.effective, by_status: Object.fromEntries(results.map((r) => [r.status, r.n])) };
+      return { enabled: settings.autofix_enabled, paused: b.paused, spent: b.spent, forecast: b.forecast, budget: b.effective, by_status: Object.fromEntries(results.map((r) => [r.status, r.n])),
+        awaiting: await awaitingList(db) };
     }),
     part(async () => {
       const { results } = await db.prepare(`SELECT db, MAX(CASE WHEN status = 'ok' THEN created_at END) AS last_ok, MAX(created_at) AS last_run,
