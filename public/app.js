@@ -630,7 +630,7 @@
     if (!x || x.error) return h('span', { class: 'muted', text: x ? x.error : 'not checked yet' });
     if (!x.bound) return h('span', { class: 'muted', text: 'not connected (DIRECTORY binding)' });
     if (x.status === 'unknown') return h('span', { class: 'muted', text: 'not set up yet' });
-    var text = (x.active == null ? '?' : x.active) + ' people, updated ' + ago(x.last_ok);
+    var text = (x.active == null ? '?' : x.active) + ' people, updated ' + ago(x.last_ok) + (x.source_label ? ' via ' + x.source_label : '');
     return x.status === 'fail' ? h('span', {}, [pill(x.title || 'Problem', 'st-fail'), ' ', h('span', { class: 'small muted', text: text })]) : h('span', { text: text });
   }
   function viewOverview(d) {
