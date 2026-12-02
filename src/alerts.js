@@ -9,6 +9,7 @@ export const RANK = { info: 0, warning: 1, high: 2, critical: 3 };
 
 // ownerForced: owners always get these by email; they can't switch them off (and quiet hours don't apply).
 // ignoreQuiet: nobody's quiet hours hold these back (the auto-fix spending alerts, like critical ones).
+// ownerQuiet: owners always get it, but an owner's own quiet hours hold it back unless it is critical.
 export const EVENTS = {
   site_down: { label: 'Site down', severity: 'critical', ownerForced: true, help: 'A site or the sign-in page is not answering, or answers with an error.' },
   site_exposed: { label: 'Site exposed', severity: 'critical', ownerForced: true, help: 'A private site showed its content to someone who is not signed in.' },
@@ -20,6 +21,7 @@ export const EVENTS = {
   autofix_started: { label: 'Auto-fix started', severity: 'info', help: 'An objective bug was handed to the auto-fix engine (a GitHub issue was opened for it).' },
   autofix_merged: { label: 'Auto-fix merged', severity: 'info', help: 'An automatic fix is live and verified: its deploy succeeded and the site stayed fine for 15 minutes.' },
   autofix_failed: { label: 'Auto-fix failed', severity: 'high', help: 'An automatic fix failed (checks failed or the engine gave up).' },
+  autofix_awaiting_approval: { label: 'Auto-fix waiting for approval', severity: 'warning', ownerForced: true, ownerQuiet: true, help: 'An automatic fix passed its checks and waits for an owner to approve it (Auto-fixes → Approve and publish) before it goes live. Reminder every 24 hours while it waits. Critical bugs are sent straight away; the others respect quiet hours.' },
   autofix_reverted: { label: 'Auto-fix reverted', severity: 'warning', help: 'An automatic fix is being undone: by an admin, or automatically because its deploy or the site failed.' },
   autofix_budget_warning: { label: 'Auto-fix spending warning', severity: 'warning', ownerForced: true, ignoreQuiet: true, help: 'This month\'s auto-fix spend on the Claude API reached 50 % or 70 % of the budget (once each a month).' },
   autofix_budget_projection: { label: 'Auto-fix spending forecast', severity: 'warning', ownerForced: true, ignoreQuiet: true, help: 'At the current pace, auto-fix will spend more than this month\'s budget (at most once a day).' },
@@ -92,7 +94,13 @@ export function route(alert, { subscribers, subscriptions, owners = new Set(), n
     else if (sub.channel === 'slack' && WEBHOOK_NAME.test(sub.webhook)) slack.add(sub.webhook);
   }
   // Owners always hear about sites that are down or exposed, and about auto-fix spending, whatever their settings say.
-  if (EVENTS[alert.type] && EVENTS[alert.type].ownerForced) for (const o of owners) email.add(o);
+  if (EVENTS[alert.type] && EVENTS[alert.type].ownerForced) {
+    for (const o of owners) {
+      const s = EVENTS[alert.type].ownerQuiet && !critical ? subscribers.find((x) => x.email === o) : null;
+      if (s && inQuietHours(nowMs, s.quiet_start, s.quiet_end, s.timezone || 'UTC')) { if (!email.has(o)) skipped.push({ who: o, reason: 'quiet hours' }); continue; }
+      email.add(o);
+    }
+  }
   return { email: [...email].sort(), slack: [...slack].sort(), skipped };
 }
 

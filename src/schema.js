@@ -140,7 +140,7 @@ export const SCHEMA = [
     classification TEXT,              -- objective | subjective
     classification_reason TEXT,
     severity TEXT,
-    status TEXT NOT NULL,             -- queued|triaged|fixing|pr_open|checks_failed|merged|deployed|verified|failed|reverted|rejected
+    status TEXT NOT NULL,             -- queued|triaged|fixing|pr_open|awaiting_approval|approved|checks_failed|merged|deployed|verified|failed|reverted|rejected|owner_rejected
     issue_url TEXT,
     pr_url TEXT,
     merge_sha TEXT,
@@ -336,6 +336,11 @@ export const ADDED_COLUMNS = [
   ['autofixes', 'deployed_at', 'TEXT'],
   ['autofixes', 'verified_at', 'TEXT'],
   ['autofixes', 'verify_detail', 'TEXT'],
+  //   owner approval of each fix (src/approval.js): when it started waiting, last reminder, who approved/rejected
+  ['autofixes', 'awaiting_at', 'TEXT'],
+  ['autofixes', 'approval_reminded_at', 'TEXT'],
+  ['autofixes', 'approved_by', 'TEXT'],
+  ['autofixes', 'approved_at', 'TEXT'],
   //   backups.table_stats  JSON { table: rows } of the dump, compared by the monthly restore drill
   ['backups', 'table_stats', 'TEXT'],
   //   incidents.issue_id   the issue opened for this incident (src/issues.js)

@@ -78,6 +78,20 @@ export async function gh(env, method, path, body) {
 }
 
 /**
+ * Turn on auto-merge (squash) for a pull request. REST can't do this; GraphQL `enablePullRequestAutoMerge` can.
+ * expectedHeadOid: refuse if the pull request's head moved on since (the owner approved exactly this commit).
+ * Throws with GitHub's message; "clean status" means it could merge straight away (callers then merge it via REST).
+ */
+export async function enableAutoMerge(env, nodeId, { expectedHeadOid } = {}) {
+  const q = await gh(env, 'POST', '/graphql', {
+    query: 'mutation($id: ID!, $oid: GitObjectID) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: SQUASH, expectedHeadOid: $oid }) { clientMutationId } }',
+    variables: { id: nodeId, oid: expectedHeadOid || null },
+  });
+  if (q.errors && q.errors.length) throw new Error(q.errors.map((e) => e.message).join('; '));
+  return true;
+}
+
+/**
  * Open the revert PR. `log(message)` records each step in the auto-fix's audit log.
  * Returns { pr_url, branch, auto_merge }.
  */
@@ -130,11 +144,7 @@ export async function openRevertPr(env, entry, log) {
     .catch((e) => log(`Couldn't add the autofix-revert label: ${e.message}`));
   let autoMerge = false;
   try {
-    const q = await gh(env, 'POST', '/graphql', {
-      query: 'mutation($id: ID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: SQUASH }) { clientMutationId } }',
-      variables: { id: pr.node_id },
-    });
-    if (q.errors && q.errors.length) throw new Error(q.errors.map((e) => e.message).join('; '));
+    await enableAutoMerge(env, pr.node_id);
     autoMerge = true;
     await log('Auto-merge (squash) enabled: it merges once the required checks pass.');
   } catch (e) {

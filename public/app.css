@@ -223,3 +223,14 @@ th[scope="row"] { text-transform: none; letter-spacing: 0; font-size: 13px; colo
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .side .me > span { margin-right: 10px; }
 td .act { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Auto-fix owner approval */
+.st-wait { background: #fff2c2; color: #6b5100; }
+.banner.wait .links { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; }
+.banner.wait a { color: inherit; font-weight: 600; }
+.approval { border: 2px solid #f0dc8c; border-radius: var(--r); padding: 4px 16px 12px; margin: 0 0 16px; background: var(--card); }
+.approval h4 { margin: 16px 0 8px; font-size: 14px; }
+.bugtext { margin: 0 0 12px; padding: 10px 14px; border-left: 4px solid var(--g); background: var(--ow); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; }
+.approval .gap { margin-right: 10px; }
+.plus { color: #245a10; } .minus { color: #8a2416; }
+.approval .decide { margin-top: 14px; }

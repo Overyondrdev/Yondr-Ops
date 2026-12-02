@@ -214,11 +214,11 @@ export async function resolveForIncident(env, incidentId, { nowMs = Date.now() }
   return true;
 }
 
-/** An auto-fix failed or was reverted (src/autofix.js alertFor). */
+/** An auto-fix failed or was reverted (src/autofix.js alertFor), or an owner rejected it (src/approval.js). */
 export async function issueForAutofix(env, entry, type, { settings, severity, detail, nowMs = Date.now() } = {}) {
   const db = env.DB;
   const ref = `autofix:${entry.id}`;
-  const what = type === 'autofix_reverted' ? 'reverted' : 'failed';
+  const what = type === 'autofix_reverted' ? 'reverted' : type === 'autofix_rejected' ? 'rejected by an owner' : 'failed';
   const existing = await openIssueFor(db, 'autofix', ref);
   if (existing) { await addIssueEvent(db, existing.id, 'yondr-ops', 'linked', `Auto-fix #${entry.id} ${what}.${detail ? ` ${detail}` : ''}`, nowMs); return existing.id; }
   const row = await createIssue(env, {

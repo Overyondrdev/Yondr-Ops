@@ -22,6 +22,7 @@ sign-in, hosts, Access, DNS or deploys.
 | `src/triage.js`, `src/classify.js` | Auto-fix triage (owner's rules: only objective bugs), Workers AI classifier, the GitHub issue |
 | `src/verify.js` | Auto-fix watch: PR backstop, deploy + site verification, automatic revert (own cron) |
 | `src/autofix.js`, `src/github.js` | Auto-fix log and one-click revert |
+| `src/approval.js` | Owner approval of each fix: Approve and publish (auto-merge) / Reject, reminders, the awaiting backstop |
 | `src/budget.js` | Auto-fix spending (owner's rules: monthly budget, warnings, pause at 90 %, owner approval) |
 | `src/ingest.js` | Token endpoints (`X-Ops-Token`); `client_errors` events go to `src/errors.js` |
 | `src/overview.js`, `src/cfcache.js` | Overview (one call); Cloudflare answers cached 5 minutes in `cf_cache` |
@@ -64,7 +65,7 @@ sign-in, hosts, Access, DNS or deploys.
 - **Rollback** is owners-only, confirmed, audited, with the separate `CF_DEPLOY_TOKEN`; `CF_API_TOKEN` stays read-only.
 - **Crons**: keep 3. New daily work goes in `src/daily.js` (backup cron), new 5-minute work in the monitor or auto-fix run.
 - **Alerts**: owners can't be unsubscribed from `site_down` / `site_exposed`, `rollback_done`, `restore_drill_failed`,
-  `key_expiring`, `issue_critical` or the `autofix_budget_*` alerts; `issue_assigned` only ever goes to the assignee; critical
+  `key_expiring`, `issue_critical`, `autofix_awaiting_approval` or the `autofix_budget_*` alerts; `issue_assigned` only ever goes to the assignee; critical
   alerts and `autofix_budget_*` ignore quiet hours. Auto-fix never spends past the pause level without an owner's approval. Keep
   messages plain (what, which site, since when, what was done, link). New alert types go in `EVENTS` and README.
 - **Never commit secrets, webhook URLs or personal email addresses** (this repository is public). Tests and examples
@@ -72,7 +73,8 @@ sign-in, hosts, Access, DNS or deploys.
   revert commits/PRs either.
 - **Auto-fix** follows the owner's rules in `docs/OPERATIONS.md` §6.3 (README "Auto-fix"): only type bug, only
   objective (unsure = subjective = a person), kill switch `autofix_enabled` respected everywhere, no personal data in
-  GitHub issues. Keep the tests in `test/triage.test.js` and `test/verify.test.js`.
+  GitHub issues. **No fix goes live without an owner's approval in Ops** (`src/approval.js`; owners only, confirmed,
+  audited; never auto-approve). Keep the tests in `test/triage.test.js`, `test/verify.test.js` and `test/approval.test.js`.
 - No runtime dependencies (ask first). `wrangler` is the only dev dependency. Plain JS.
 - Dashboard: accessible (keyboard, focus visible, labels), works at 375 px, `prefers-reduced-motion` respected,
   CSP-clean (no inline scripts or `style=` attributes). Brand look follows the feedback admin.

@@ -1,13 +1,17 @@
 // What happens after the auto-fix workflow opened a pull request (every 5 minutes, src/index.js):
 //   fixing   no pull request after AUTOFIX.engineTimeoutMinutes → failed ("the engine gave up").
-//   pr_open  backstop for the repository's autofix-report workflow: asks GitHub whether the PR merged (→ merged, with
-//            merge_sha) or was closed without merging (→ failed).
+//   pr_open / awaiting_approval / approved  backstop for the repository's autofix-guard and autofix-report workflows:
+//            asks GitHub whether the PR merged (→ merged, with merge_sha) or was closed without merging (→ failed). An
+//            open "pr_open" PR whose checks (incl. the guard) passed and that has no auto-merge → awaiting_approval
+//            (src/approval.js). A fix waiting for approval is never timed out, failed or reverted for waiting: owners
+//            get a reminder every 24 hours instead.
 //   merged / deployed  verification: the target Worker's next production build of merge_sha (Workers Builds API,
 //            CF_API_TOKEN) and the site's signed-out checks (the 5-minute monitoring, GATE). If the build of the fix
 //            fails, or one of the repository's site checks starts failing after the merge → automatic revert (the
 //            same code as the dashboard's Revert button, actor "auto-revert") and autofix_reverted. If everything stays
 //            fine for AUTOFIX.verifyMinutes after the deploy → verified, and autofix_merged says what was checked.
 import { addEvent, alertFor, revertAutofix } from './autofix.js';
+import { approvalAlert, checksSummary, needsApproval, remindApprovals } from './approval.js';
 import { AUTOFIX, AUTOFIX_TARGETS, GATE } from './checks.js';
 import { checkBudget } from './budget.js';
 import { watchDeploys } from './deploys.js';
@@ -79,7 +83,7 @@ export async function watchFixes(env, { nowMs = Date.now(), settings, buildFn = 
   const db = env.DB;
   settings = settings || await getSettings(db);
   const now = new Date(nowMs).toISOString();
-  const out = { timed_out: 0, merged: 0, closed: 0, deployed: 0, verified: 0, reverted: 0 };
+  const out = { timed_out: 0, merged: 0, closed: 0, awaiting: 0, reminded: 0, deployed: 0, verified: 0, reverted: 0 };
   let lookups = 0;
 
   // 1. Issues the engine never answered.
@@ -94,7 +98,7 @@ export async function watchFixes(env, { nowMs = Date.now(), settings, buildFn = 
 
   // 2. Open pull requests: did they merge? (The autofix-report workflow usually says so first.)
   if (env.GITHUB_TOKEN) {
-    const { results: open } = await db.prepare("SELECT * FROM autofixes WHERE status IN ('pr_open', 'checks_failed') AND pr_url IS NOT NULL ORDER BY updated_at LIMIT ?")
+    const { results: open } = await db.prepare("SELECT * FROM autofixes WHERE status IN ('pr_open', 'awaiting_approval', 'approved', 'checks_failed') AND pr_url IS NOT NULL ORDER BY updated_at LIMIT ?")
       .bind(AUTOFIX.watchPerRun).all();
     for (const e of open) {
       const n = prNumber(e.pr_url);
@@ -112,11 +116,26 @@ export async function watchFixes(env, { nowMs = Date.now(), settings, buildFn = 
         await addEvent(db, e.id, 'yondr-ops', 'failed', `Pull request #${n} was closed without merging. A person takes over.`);
         await alertFor(env, { ...e, status: 'failed' }, 'autofix_failed', settings, { detail: `Pull request #${n} was closed without merging.` });
         out.closed++;
+      } else if (e.status === 'pr_open' && pr.state === 'open' && !pr.auto_merge && pr.head && lookups < AUTOFIX.watchPerRun) {
+        // The guard's report never arrived (or the fix is older than owner approval): checks green → awaiting approval.
+        lookups++;
+        let runs;
+        try { runs = await gh(env, 'GET', `/repos/${e.repo}/commits/${pr.head.sha}/check-runs?per_page=50`); } catch (err) { console.error('autofix checks lookup failed', e.id, err.message); continue; }
+        if (!needsApproval(e, pr, checksSummary(runs.check_runs))) continue;
+        const claim = await db.prepare("UPDATE autofixes SET status = 'awaiting_approval', awaiting_at = ?, approval_reminded_at = NULL, updated_at = ? WHERE id = ? AND status = 'pr_open'").bind(now, now, e.id).run();
+        if (!claim.meta || !claim.meta.changes) continue;
+        await addEvent(db, e.id, 'yondr-ops', 'awaiting_approval', `Pull request #${n}: every check passed (including the auto-fix guard) and auto-merge is off. Waiting for an owner to approve it in Ops.`);
+        const updated = await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(e.id).first();
+        await alertFor(env, updated, 'autofix_awaiting_approval', settings, approvalAlert(updated));
+        out.awaiting++;
       }
     }
   }
 
-  // 3. Merged fixes: verify, or revert.
+  // 3. Fixes waiting for an owner's approval: a reminder every 24 hours (no timeout, no revert).
+  out.reminded = await remindApprovals(env, { nowMs, settings });
+
+  // 4. Merged fixes: verify, or revert.
   const { results: live } = await db.prepare("SELECT * FROM autofixes WHERE status IN ('merged', 'deployed') AND merge_sha IS NOT NULL AND revert_pr_url IS NULL ORDER BY updated_at LIMIT ?")
     .bind(AUTOFIX.watchPerRun).all();
   const cache = new Map();

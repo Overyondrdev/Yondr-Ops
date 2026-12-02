@@ -5,14 +5,32 @@ import { dispatch } from './alerts.js';
 import { parseCost, recordCost, usd } from './budget.js';
 import { ALLOWED_REPOS, DASHBOARD_URL } from './checks.js';
 import { openRevertPr, RevertRefused } from './github.js';
+import { approvalAlert } from './approval.js';
 import { issueForAutofix } from './issues.js';
 import { getSettings } from './settings.js';
 
-export const STATUSES = ['queued', 'triaged', 'fixing', 'pr_open', 'checks_failed', 'merged', 'deployed', 'verified', 'failed', 'reverted', 'rejected'];
+// awaiting_approval: the guard passed; the fix waits for an owner's "Approve and publish" in Ops (src/approval.js).
+// approved: an owner approved it; auto-merge is on (or it was merged). owner_rejected: an owner rejected it; a person fixes
+// the bug. "rejected" (older) means "not a bug" (triage).
+export const STATUSES = ['queued', 'triaged', 'fixing', 'pr_open', 'awaiting_approval', 'approved', 'checks_failed', 'merged', 'deployed', 'verified',
+  'failed', 'reverted', 'rejected', 'owner_rejected'];
 export const CLASSIFICATIONS = ['objective', 'subjective'];
 // Status changes that alert, and as which event type. "merged" doesn't alert: the fix is only announced once it is
 // live and verified (src/verify.js), or reverted.
-export const STATUS_EVENT = { fixing: 'autofix_started', verified: 'autofix_merged', failed: 'autofix_failed', checks_failed: 'autofix_failed' };
+export const STATUS_EVENT = { fixing: 'autofix_started', awaiting_approval: 'autofix_awaiting_approval', verified: 'autofix_merged', failed: 'autofix_failed', checks_failed: 'autofix_failed' };
+
+/**
+ * The status a workflow report really leads to. Pure. Reports can arrive late or out of order (the publish job's
+ * "pr_open" after the guard's "awaiting_approval"), and closing a pull request an owner rejected makes the
+ * autofix-report workflow say "failed": neither may undo what the guard or an owner decided.
+ */
+export function effectiveStatus(prev, incoming) {
+  if (!prev || !incoming) return incoming;
+  if (incoming === 'pr_open' && (prev === 'awaiting_approval' || prev === 'approved')) return prev;
+  if (prev === 'owner_rejected' && incoming !== 'merged') return prev;
+  if (incoming === 'awaiting_approval' && ['merged', 'deployed', 'verified', 'reverted'].includes(prev)) return prev;
+  return incoming;
+}
 
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const GH_URL = /^https:\/\/github\.com\/Overyondrdev\/[\w.-]+\/(issues|pull|commit)\/[\w]+/;
@@ -50,10 +68,14 @@ export async function addEvent(db, id, actor, status, message) {
 }
 
 export async function alertFor(env, entry, type, settings, extra = {}) {
-  const verbs = { autofix_started: 'Auto-fix started', autofix_merged: 'Auto-fix live and verified', autofix_failed: 'Auto-fix failed', autofix_reverted: 'Auto-fix revert requested' };
+  const verbs = { autofix_started: 'Auto-fix started', autofix_merged: 'Auto-fix live and verified', autofix_failed: 'Auto-fix failed', autofix_reverted: 'Auto-fix revert requested',
+    autofix_awaiting_approval: 'Auto-fix waiting for your approval' };
+  // Waiting for approval: a warning (quiet hours apply), critical when the bug itself is critical (sent straight away).
+  const sev = type === 'autofix_failed' ? 'high' : type === 'autofix_reverted' ? 'warning'
+    : type === 'autofix_awaiting_approval' ? (entry.severity === 'critical' ? 'critical' : 'warning') : 'info';
   await dispatch(env, {
-    type, kind: 'event', severity: extra.severity || (type === 'autofix_failed' ? 'high' : type === 'autofix_reverted' ? 'warning' : 'info'),
-    title: `${verbs[type]}: ${entry.title}`, site: entry.project || entry.repo,
+    type, kind: 'event', severity: extra.severity || sev,
+    title: `${extra.prefix || ''}${verbs[type]}: ${entry.title}`, site: entry.project || entry.repo,
     detail: [`Repository: ${entry.repo}`, entry.feedback_id ? `Feedback item #${entry.feedback_id}` : null, entry.pr_url ? `Pull request: ${entry.pr_url}` : null, extra.detail].filter(Boolean).join('\n'),
     done: extra.done, link: `${DASHBOARD_URL}/#autofix/${entry.id}`,
   }, { settings }).catch((e) => console.error('autofix alert failed', e && e.stack));
@@ -85,6 +107,13 @@ export async function ingestAutofix(env, body) {
     id = Number(body.id);
     prev = await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(id).first();
     if (!prev) return { status: 404, body: { error: 'No such auto-fix.' } };
+    if (v.fields.status) {
+      const eff = effectiveStatus(prev.status, v.fields.status);
+      if (eff !== v.fields.status) {
+        v.message = `${v.message || `Reported "${v.fields.status}"`} (status stays "${eff}").`;
+        v.fields.status = eff;
+      }
+    }
     const keys = Object.keys(v.fields);
     if (keys.length) {
       await db.prepare(`UPDATE autofixes SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`)
@@ -101,9 +130,14 @@ export async function ingestAutofix(env, body) {
   }
   // Merged: start the verification clock (src/verify.js).
   if (v.fields.status === 'merged') await db.prepare("UPDATE autofixes SET merged_at = COALESCE(merged_at, ?) WHERE id = ?").bind(now, id).run();
+  // Waiting for an owner's approval: start the reminder clock (src/approval.js).
+  if (v.fields.status === 'awaiting_approval' && (!prev || prev.status !== 'awaiting_approval')) {
+    await db.prepare('UPDATE autofixes SET awaiting_at = ?, approval_reminded_at = NULL WHERE id = ?').bind(now, id).run();
+  }
   const entry = await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(id).first();
   if ((!prev || prev.status !== entry.status) && STATUS_EVENT[entry.status]) {
-    await alertFor(env, entry, STATUS_EVENT[entry.status], await getSettings(db), { detail: v.message || undefined });
+    const extra = entry.status === 'awaiting_approval' ? approvalAlert(entry) : { detail: v.message || undefined };
+    await alertFor(env, entry, STATUS_EVENT[entry.status], await getSettings(db), extra);
   }
   return { status: creating ? 201 : 200, body: { ok: true, autofix: entry } };
 }

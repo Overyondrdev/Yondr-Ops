@@ -2,6 +2,7 @@
 // admins only reach GET /api/me and GET /api/status/public there);
 // owner-only routes say so. State changes carry the CSRF header (src/http.js) and are written to the audit log.
 import { availableWebhooks, DEFAULT_EVENTS, dispatch, EVENT_TYPES, EVENTS, MIN_SEVERITY, ownerEmails, validQuietTime, validTimeZone, WEBHOOK_NAME } from './alerts.js';
+import { approvalDetails, approveAutofix, rejectAutofix } from './approval.js';
 import { getAutofix, listAutofixes, revertAutofix } from './autofix.js';
 import { BACKUP_DATABASES, runBackups } from './backups.js';
 import { approveSpend, autofixConfig, spendReport } from './budget.js';
@@ -267,6 +268,23 @@ export async function handleApi(request, env, ctx, route, user) {
   if (m === 'POST' && (p = route.match(/^autofix\/(\d+)\/classify$/))) {
     const b = await body(request);
     const r = await reclassify(env, Number(p[1]), b.classification, me);
+    return json(r.body, r.status);
+  }
+  // Owner approval of each fix (src/approval.js). Admins see what is waiting; only owners decide.
+  if (m === 'GET' && (p = route.match(/^autofix\/(\d+)\/approval$/))) {
+    const a = await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(Number(p[1])).first();
+    return a ? json(await approvalDetails(env, a)) : json({ error: 'No such auto-fix.' }, 404);
+  }
+  if (m === 'POST' && (p = route.match(/^autofix\/(\d+)\/approve$/))) {
+    if (!owner) return ownerOnly();
+    const b = await body(request);
+    const r = await approveAutofix(env, Number(p[1]), me, { head_sha: typeof b.head_sha === 'string' ? b.head_sha : undefined });
+    return json(r.body, r.status);
+  }
+  if (m === 'POST' && (p = route.match(/^autofix\/(\d+)\/reject$/))) {
+    if (!owner) return ownerOnly();
+    const b = await body(request);
+    const r = await rejectAutofix(env, Number(p[1]), me, { reason: b.reason });
     return json(r.body, r.status);
   }
   if (m === 'POST' && (p = route.match(/^autofix\/(\d+)\/revert$/))) {

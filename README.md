@@ -43,6 +43,7 @@ Platform rules (sign-in, hosts, deploy lessons) live in `Overyondrdev/overyondr-
 | `src/triage.js`, `src/classify.js` | Auto-fix triage (the owner's rules), Workers AI objective/subjective classifier, the GitHub issue |
 | `src/verify.js` | Auto-fix watch: pull-request backstop, deploy + site verification, automatic revert |
 | `src/autofix.js`, `src/github.js` | Auto-fix log, ingest, one-click revert via the GitHub API |
+| `src/approval.js` | Owner approval of each fix: Approve and publish (auto-merge) / Reject, reminders, the awaiting backstop |
 | `src/budget.js` | Auto-fix spending: cost per run, monthly budget, forecast, warnings, pause at 90 %, owner approvals |
 | `src/ingest.js` | Server-to-server endpoints with the `X-Ops-Token` header |
 | `src/overview.js`, `src/cfcache.js` | The Overview (one call), Cloudflare answers cached 5 minutes in `cf_cache` |
@@ -145,13 +146,14 @@ With the `CF_API_TOKEN` secret (without it these show "not checked" and never al
 | `autofix_started` | info | The engine started on a feedback item | opt-in |
 | `autofix_merged` | info | An automatic fix is live and verified (says what was checked) | opt-in |
 | `autofix_failed` | high | Checks failed or the engine gave up | new people |
+| `autofix_awaiting_approval` | warning (critical for a critical bug) | An automatic fix passed its checks and waits for an owner's **Approve and publish** (what bug, which page, link to the approval screen). Reminder ("Reminder: …") every 24 hours while it waits | **Owners always** (can't be switched off); an owner's quiet hours hold it back unless the bug is critical |
 | `autofix_reverted` | warning | An automatic fix was reverted (by an admin, or automatically after a failed deploy/site check) | new people |
 | `autofix_budget_warning` | warning | This month's auto-fix Claude API spend reached 50 % / 70 % of the budget (once each a month) | **Owners always**, quiet hours ignored |
 | `autofix_budget_projection` | warning | At the current pace the month will cost more than the budget (at most once a day) | **Owners always**, quiet hours ignored |
 | `autofix_budget_paused` | high | Spend reached the pause level (90 %): auto-fix paused until an owner approves more | **Owners always**, quiet hours ignored |
 | `autofix_budget_approved` | info | An owner approved more auto-fix spend for this month | **Owners always**, quiet hours ignored |
 | `feedback_critical` | high | Feedback marked critical (sent by the feedback tool via `/api/events`) | new people |
-| `daily_digest` | info | Every morning (first check after 08:00 UTC by default): open problems, incidents, backups, auto-fixes, auto-fix spend this month and forecast, and a **Directory** line (people count; names of people added to or gone from the directory since the previous digest; names only in this email to admins, never in GitHub issues) | new people |
+| `daily_digest` | info | Every morning (first check after 08:00 UTC by default): open problems, incidents, backups, auto-fixes (and those waiting for an owner's approval), auto-fix spend this month and forecast, and a **Directory** line (people count; names of people added to or gone from the directory since the previous digest; names only in this email to admins, never in GitHub issues) | new people |
 | `error_rate` | warning / high | A Worker's error rate over 15 minutes is above 2 % / 10 % (≥ 20 requests) | opt-in |
 | `client_errors_spike` | warning | More than `client_errors_threshold` (default 20) browser errors in 15 minutes for one project (at most hourly per project) | opt-in |
 | `deploy_regression` | high | 15 minutes after a deployment, errors are clearly up or a site check started failing (link to Deploys) | new people |
@@ -233,7 +235,7 @@ hidden behind it.
 
 | Page | What | Who |
 | --- | --- | --- |
-| **Overview** (`#overview`) | Every site (status, last deploy and its result, error rate 24 h), open incidents, open issues by priority, auto-fix (on/off, spend and forecast), backups (last good one per database, last drill), alerts sent in 24 h, setup gaps (missing secrets of yondr-ops, yondr-feedback, yondr-christmas-cards: names only, via `GET …/workers/scripts/<name>/settings`), feedback (new this week per project, critical open; read-only from `FEEDBACK_DB`), keys expiring, next access review, Access seats, people directory ("103 people, updated 2 h ago", or the problem), browser errors. Each card links to its page. Cloudflare answers are cached 5 minutes in `cf_cache`; refreshes every minute | admins |
+| **Overview** (`#overview`) | Every site (status, last deploy and its result, error rate 24 h), open incidents, open issues by priority, auto-fix (on/off, spend and forecast, and a banner "N fix(es) waiting for your approval"), backups (last good one per database, last drill), alerts sent in 24 h, setup gaps (missing secrets of yondr-ops, yondr-feedback, yondr-christmas-cards: names only, via `GET …/workers/scripts/<name>/settings`), feedback (new this week per project, critical open; read-only from `FEEDBACK_DB`), keys expiring, next access review, Access seats, people directory ("103 people, updated 2 h ago", or the problem), browser errors. Each card links to its page. Cloudflare answers are cached 5 minutes in `cf_cache`; refreshes every minute | admins |
 | **Issues** (`#issues`, `#issues/<id>`) | The tracker (below) | admins |
 | **Status** (`/status`, `#status`) | Sites up/down, uptime 7 / 30 days (from `check_history`), incidents of the last 7 days in plain words, last checked. Refreshes every minute (pause button); no technical detail | **all staff** |
 | **Sites & checks** (`#checks`) | Every check with details, mutes, *Run checks now*; link to **Incidents** (`#incidents`) | admins |
@@ -398,9 +400,13 @@ classification_reason?, severity?: "low"|"normal"|"high"|"critical", status?, is
 → `201 { autofix }`. Update: same fields plus `id` → `200`. Every call appends a line to the entry's timeline
 (`actor`, `status`, `message`). `repo` must be in `ALLOWED_REPOS` (`src/checks.js`); URLs must be
 `https://github.com/Overyondrdev/…`; `merge_sha` a full 40-character SHA. Statuses: `queued`, `triaged`, `fixing`,
-`pr_open`, `checks_failed`, `merged`, `deployed`, `verified`, `failed`, `reverted`, `rejected`. Moving to `fixing`,
-`verified`, `failed`/`checks_failed` sends `autofix_started`, `autofix_merged`, `autofix_failed` (`merged` sends nothing:
-the fix is announced once verified). `merged` starts the verification clock (`merged_at`).
+`pr_open`, `awaiting_approval`, `approved`, `checks_failed`, `merged`, `deployed`, `verified`, `failed`, `reverted`,
+`rejected`, `owner_rejected`. Moving to `fixing`, `awaiting_approval`, `verified`, `failed`/`checks_failed` sends
+`autofix_started`, `autofix_awaiting_approval`, `autofix_merged`, `autofix_failed` (`merged` sends nothing: the fix is
+announced once verified). `merged` starts the verification clock (`merged_at`); `awaiting_approval` (sent by
+`autofix-guard` when it passes) starts the 24-hour reminder clock (`awaiting_at`). Reports can't undo a decision: a
+late `pr_open` doesn't move a fix out of `awaiting_approval`/`approved`, and `failed` (the closed pull request) doesn't
+move a fix out of `owner_rejected` (`effectiveStatus` in `src/autofix.js`).
 
 ### `POST /api/autofix/feedback` — the feedback tool reports an item (auto-fix triage)
 
@@ -421,6 +427,20 @@ before doing anything. `autofix_enabled` is `true` only when the kill switch is 
 **and** auto-fix is not paused for the monthly budget. `reason`: `null` (enabled), `"switched_off"` or `"budget"`.
 Also readable by signed-in admins (with `switched_on`, `autofix_max_per_hour` and this month's `budget`).
 
+### Dashboard API for approving fixes (admins see; owners decide)
+
+- `GET /api/autofix/:id/approval`: what the owner needs to decide, live from GitHub: `bug` (title, text, page,
+  expected/actual, screenshot links in the feedback tool, feedback link), `pr` (number, link, `files_url` = Files tab,
+  `head_sha`, `+additions`/`-deletions`, files), `checks` (`state`: passed / pending / failed / none, and each run).
+- `POST /api/autofix/:id/approve` `{ "head_sha": "<the commit you looked at>" }` (owners, CSRF header): only for
+  `awaiting_approval`. Refused if the pull request moved on, is closed/merged, or a check failed. Turns on auto-merge
+  (squash) pinned to that commit (GraphQL `enablePullRequestAutoMerge`, `expectedHeadOid`), or merges it straight away
+  when GitHub says it is already mergeable ("clean"). → `approved` (or `merged`), audited (`autofix.approve`), a short
+  comment on the PR (no names). If GitHub refuses, it stays `awaiting_approval` and the error is shown.
+- `POST /api/autofix/:id/reject` `{ "reason": "…" }` (owners, CSRF header): closes the pull request with a short
+  comment (the reason stays in Ops), → `owner_rejected`, opens an Ops issue "Auto-fix rejected by an owner: …" so a
+  person takes the bug, audited (`autofix.reject`).
+
 ### Dashboard API for spending (admins; approval owners only)
 
 - `GET /api/autofix/spend`: this month's budget picture (`spent`, `forecast`, `effective`, `pause_at`, `paused`,
@@ -432,6 +452,12 @@ Also readable by signed-in admins (with `switched_on`, `autofix_max_per_hour` an
 
 Dashboard → **Auto-fixes**: every entry with its status, classification, links (feedback item, issue, PR, commit) and
 the full timeline. `autofix_events` is append-only: it is the audit log.
+
+**Approve and publish / Reject** (owners, confirm dialog; owner's decision 2 Dec 2026): no automatic fix goes live
+without an owner's approval. A fix whose guard passed shows **Waiting for approval** with the bug as reported (text,
+page, screenshot links, feedback item), the change (files, +/- lines, a link to the pull request's Files tab), the
+checks and the page. The Overview and the Auto-fixes tab say "1 fix waiting for your approval"; the daily digest lists
+them. See "Dashboard API for approving fixes".
 
 **Revert** (admins, confirm dialog) on a `merged` / `deployed` / `verified` fix:
 
@@ -489,12 +515,19 @@ ops triage (src/triage.js) ─────┤ type ≠ bug .....................
            or "needs_human" → comment on the issue, ops: failed, autofix_failed
   publish: fresh checkout, mechanical guardrails (forbidden paths, ≤ 10 files, ≤ 200 lines, no binaries/symlinks),
            commit, push autofix/ops-<id>, PR "Auto-fix: <title>" labelled autofix (AUTOFIX_PR_TOKEN) → pr_open
-.github/workflows/autofix-guard.yml: same guardrails on the PR (every push) → auto-merge (squash) on, or
-           checks_failed + auto-merge off. GitHub merges only when the required checks pass.
+.github/workflows/autofix-guard.yml: same guardrails on the PR (every push) → awaiting_approval (auto-merge stays
+           OFF; a new push turns it off again and needs a new approval), or checks_failed.
+                                ▼
+owner approval (src/approval.js): autofix_awaiting_approval to owners (reminder every 24 h; never timed out)
+  Ops → Auto-fixes → the fix: the bug, the diff summary, the checks, the page
+  Approve and publish (owners, confirmed, audited) → auto-merge (squash) on with GITHUB_TOKEN, pinned to the commit
+           seen (or merged now if GitHub says "clean") → approved. GitHub merges only when the required checks pass.
+  Reject (owners, confirmed, audited) → PR closed with a short comment → owner_rejected, an Ops issue for a person
 .github/workflows/autofix-report.yml: merged → ops "merged" + merge_sha; closed → failed; CI failed → checks_failed
                                 ▼
 ops watch (src/verify.js, every 5 minutes, 2 minutes after monitoring)
-  backstop: asks GitHub about open autofix PRs (merged / closed); no PR 3 hours after the issue → failed
+  backstop: asks GitHub about open autofix PRs (merged / closed); no PR 3 hours after the issue → failed;
+            pr_open with every check green (incl. guard) and no auto-merge → awaiting_approval (lost guard report)
   merged:   waits for the Workers Builds production build of merge_sha (CF_API_TOKEN) → deployed
             build failed, or one of the repo's site checks (AUTOFIX_TARGETS gates) starts failing after the merge
             → automatic revert (same code as the Revert button, actor "auto-revert") → reverted, autofix_reverted
@@ -502,12 +535,14 @@ ops watch (src/verify.js, every 5 minutes, 2 minutes after monitoring)
             15 minutes live with everything fine → verified, autofix_merged (says what was checked)
 ```
 
-Statuses: `rejected` (not a bug) · `triaged` (waits for a person) · `queued` · `fixing` · `pr_open` · `checks_failed` ·
-`merged` · `deployed` · `verified` · `failed` · `reverted`.
+Statuses: `rejected` (not a bug) · `triaged` (waits for a person) · `queued` · `fixing` · `pr_open` ·
+`awaiting_approval` (waits for an owner) · `approved` · `owner_rejected` · `checks_failed` · `merged` · `deployed` ·
+`verified` · `failed` · `reverted`.
 
 **Admins** (Auto-fixes tab): open an entry for its timeline and links (feedback item, issue, PR, commit); **Mark
 objective / Mark subjective** on entries that are `queued` or `triaged` (logged with your name; it sticks when the
-feedback changes later, and the AI is not asked again); **Revert** on merged/deployed/verified fixes. The feedback
+feedback changes later, and the AI is not asked again); **Revert** on merged/deployed/verified fixes. **Owners**:
+**Approve and publish** / **Reject** on fixes waiting for approval. The feedback
 admin links each item to `https://ops.overyondrdev.com/#autofix/feedback/<feedback id>`. "Also show items that are not
 bugs" shows the `rejected` ones.
 
@@ -574,7 +609,8 @@ spending past the limit without the owner's approval**. How it works (`src/budge
    - `GITHUB_TOKEN` (**Worker secret** on yondr-ops): Contents RW, Pull requests RW, Issues RW. Opens issues and
      labels, revert PRs, reads PR state.
    - `AUTOFIX_PR_TOKEN` (**GitHub org secret**, Actions, selected repositories: the ones with the workflows):
-     Contents RW, Pull requests RW. Pushes `autofix/ops-<id>`, opens the PR and turns on auto-merge. It must not be
+     Contents RW, Pull requests RW. Pushes `autofix/ops-<id>`, opens the PR (the guard uses it only to turn auto-merge
+     *off* after a new push). Auto-merge is turned on by Ops (`GITHUB_TOKEN`) when an owner approves. It must not be
      the Actions `GITHUB_TOKEN`: what that token does starts no workflows (no CI on the PR, no report on merge). It can
      be the same PAT as `GITHUB_TOKEN`.
 3. **`ANTHROPIC_API_KEY`** (GitHub org secret, selected repositories): a Claude API key created in **Claude Console**
@@ -589,11 +625,12 @@ spending past the limit without the owner's approval**. How it works (`src/budge
    comma-separated without spaces if more than one. Unset = the workflows never run.
 6. **In each repository with the workflows** (website-v1, website-v2):
    - Labels `autofix`, `autofix-critical`, `autofix-revert` (Issues → Labels; GitHub also creates them on first use).
-   - Settings → General → **Allow auto-merge**: on (also used by revert PRs).
+   - Settings → General → **Allow auto-merge**: on (used when an owner approves a fix, and by revert PRs).
    - Branch protection / ruleset on `main`: **require the `build` status check** (CI) and, recommended, the
      **`guard`** check (Auto-fix guard), so auto-merge waits for them. Without a required check, auto-merge would merge
-     as soon as the PR is mergeable. If CODEOWNERS review is required for all paths, auto-merge waits for it: either
-     accept that (a person approves each fix) or limit required code-owner review to the protected paths.
+     as soon as the PR is mergeable. **Required approvals: 0** (owner's decision, 2 Dec 2026): ordinary pull requests
+     need no review, and the owner approves each automatic fix **in Ops** (Approve and publish) instead of in GitHub.
+     Don't require CODEOWNERS review for all paths: an approved fix would then wait for a GitHub review as well.
    - Settings → Actions → General → Workflow permissions: "Read repository contents" is enough (every job declares its
      own minimal `permissions:`). "Allow GitHub Actions to create and approve pull requests" stays **off**.
    - Fork pull request workflows: keep "Require approval for all outside collaborators".
@@ -612,8 +649,9 @@ spending past the limit without the owner's approval**. How it works (`src/budge
 - **Revert a fix**: Auto-fixes → the entry → **Revert this fix** (opens a revert PR, auto-merge on), or the Revert button
   on the fix's pull request in GitHub. Ops reverts automatically when the build of the fix fails or the site breaks
   within 15 minutes of going live.
-- **Stop one fix in progress**: before the PR exists, cancel the workflow run (Actions tab); once it exists, click
-  "Disable auto-merge" on it or close it (ops marks a closed PR failed).
+- **Stop one fix in progress**: before the PR exists, cancel the workflow run (Actions tab); once it exists, it waits
+  for an owner anyway: **Reject** it in Ops (or close it in GitHub; ops marks a closed PR failed). After an approval,
+  click "Disable auto-merge" on the PR before it merges.
 
 ### Adding a repository
 
