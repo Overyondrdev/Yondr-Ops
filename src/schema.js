@@ -336,7 +336,8 @@ export const ADDED_COLUMNS = [
   ['autofixes', 'deployed_at', 'TEXT'],
   ['autofixes', 'verified_at', 'TEXT'],
   ['autofixes', 'verify_detail', 'TEXT'],
-  //   owner approval of each fix (src/approval.js): when it started waiting, last reminder, who approved/rejected
+  //   owner approval of each fix (src/approval.js): when it started waiting, when an owner was last told (NULL = not yet:
+  //   quiet hours held it back), who approved
   ['autofixes', 'awaiting_at', 'TEXT'],
   ['autofixes', 'approval_reminded_at', 'TEXT'],
   ['autofixes', 'approved_by', 'TEXT'],
