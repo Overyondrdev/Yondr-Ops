@@ -5,7 +5,7 @@ import { dispatch } from './alerts.js';
 import { parseCost, recordCost, usd } from './budget.js';
 import { ALLOWED_REPOS, DASHBOARD_URL } from './checks.js';
 import { openRevertPr, RevertRefused } from './github.js';
-import { approvalAlert } from './approval.js';
+import { notifyApproval } from './approval.js';
 import { issueForAutofix } from './issues.js';
 import { getSettings } from './settings.js';
 
@@ -73,17 +73,18 @@ export async function alertFor(env, entry, type, settings, extra = {}) {
   // Waiting for approval: a warning (quiet hours apply), critical when the bug itself is critical (sent straight away).
   const sev = type === 'autofix_failed' ? 'high' : type === 'autofix_reverted' ? 'warning'
     : type === 'autofix_awaiting_approval' ? (entry.severity === 'critical' ? 'critical' : 'warning') : 'info';
-  await dispatch(env, {
+  const sent = await dispatch(env, {
     type, kind: 'event', severity: extra.severity || sev,
     title: `${extra.prefix || ''}${verbs[type]}: ${entry.title}`, site: entry.project || entry.repo,
     detail: [`Repository: ${entry.repo}`, entry.feedback_id ? `Feedback item #${entry.feedback_id}` : null, entry.pr_url ? `Pull request: ${entry.pr_url}` : null, extra.detail].filter(Boolean).join('\n'),
     done: extra.done, link: `${DASHBOARD_URL}/#autofix/${entry.id}`,
-  }, { settings }).catch((e) => console.error('autofix alert failed', e && e.stack));
+  }, { settings, nowMs: extra.nowMs }).catch((e) => { console.error('autofix alert failed', e && e.stack); return null; });
   // A failed or reverted fix needs a person: track it as an issue (src/issues.js).
   if (type === 'autofix_failed' || type === 'autofix_reverted') {
     await issueForAutofix(env, entry, type, { settings, severity: extra.severity, detail: extra.detail })
       .catch((e) => console.error('autofix issue failed', e && e.stack));
   }
+  return sent;
 }
 
 /** POST /api/autofix/events (ingest token). */
@@ -135,9 +136,12 @@ export async function ingestAutofix(env, body) {
     await db.prepare('UPDATE autofixes SET awaiting_at = ?, approval_reminded_at = NULL WHERE id = ?').bind(now, id).run();
   }
   const entry = await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(id).first();
+  if ((!prev || prev.status !== entry.status) && entry.status === 'awaiting_approval') {
+    await notifyApproval(env, entry, await getSettings(db));
+    return { status: creating ? 201 : 200, body: { ok: true, autofix: entry } };
+  }
   if ((!prev || prev.status !== entry.status) && STATUS_EVENT[entry.status]) {
-    const extra = entry.status === 'awaiting_approval' ? approvalAlert(entry) : { detail: v.message || undefined };
-    await alertFor(env, entry, STATUS_EVENT[entry.status], await getSettings(db), extra);
+    await alertFor(env, entry, STATUS_EVENT[entry.status], await getSettings(db), { detail: v.message || undefined });
   }
   return { status: creating ? 201 : 200, body: { ok: true, autofix: entry } };
 }

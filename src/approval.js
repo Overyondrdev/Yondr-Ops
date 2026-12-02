@@ -9,6 +9,7 @@
 //                        "owner_rejected" and an Ops issue hands the bug to a person.
 // The 5-minute auto-fix run (src/verify.js) also finds open auto-fix pull requests whose checks passed but that never
 // reached "awaiting_approval" (a lost guard report, or a fix opened before this flow) and moves them there.
+import { ownerEmails } from './alerts.js';
 import { addEvent, alertFor } from './autofix.js';
 import { DASHBOARD_URL } from './checks.js';
 import { enableAutoMerge, gh } from './github.js';
@@ -183,17 +184,34 @@ export async function rejectAutofix(env, id, actor, { reason } = {}) {
   return { status: 200, body: { ok: true, closed } };
 }
 
-/** The 5-minute auto-fix run: remind owners every 24 hours about fixes still waiting for approval. */
+/**
+ * Tell the owners a fix waits for approval. approval_reminded_at = when an owner was last actually told: it stays NULL
+ * while every owner is in quiet hours (the alert is held back), so the 5-minute run tries again until one is reached.
+ * Returns true when an owner (or, with no owners known, anyone) got it.
+ */
+export async function notifyApproval(env, entry, settings, { reminder = false, nowMs = Date.now() } = {}) {
+  const sent = await alertFor(env, entry, 'autofix_awaiting_approval', settings, { ...approvalAlert(entry, { reminder }), nowMs });
+  const to = (sent && sent.email) || [];
+  const owners = await ownerEmails(env).catch(() => new Set());
+  const reached = owners.size ? to.some((e) => owners.has(e)) : to.length > 0;
+  if (reached) await env.DB.prepare('UPDATE autofixes SET approval_reminded_at = ? WHERE id = ?').bind(new Date(nowMs).toISOString(), entry.id).run();
+  return reached;
+}
+
+/**
+ * The 5-minute auto-fix run: tell owners about fixes whose alert was held back by quiet hours, and remind them every
+ * 24 hours about fixes still waiting for approval.
+ */
 export async function remindApprovals(env, { nowMs = Date.now(), settings } = {}) {
   const db = env.DB;
   const cutoff = new Date(nowMs - REMIND_AFTER_MS).toISOString();
   const { results } = await db.prepare(`SELECT * FROM autofixes WHERE status = 'awaiting_approval'
-    AND COALESCE(approval_reminded_at, awaiting_at, updated_at) < ? ORDER BY id LIMIT 10`).bind(cutoff).all();
+    AND (approval_reminded_at IS NULL OR approval_reminded_at < ?) ORDER BY id LIMIT 10`).bind(cutoff).all();
+  let n = 0;
   for (const e of results) {
-    await db.prepare('UPDATE autofixes SET approval_reminded_at = ? WHERE id = ?').bind(new Date(nowMs).toISOString(), e.id).run();
-    await alertFor(env, e, 'autofix_awaiting_approval', settings || await getSettings(db), approvalAlert(e, { reminder: true }));
+    if (await notifyApproval(env, e, settings || await getSettings(db), { reminder: !!e.approval_reminded_at, nowMs })) n++;
   }
-  return results.length;
+  return n;
 }
 
 /** Fixes waiting for approval (Overview, digest). */

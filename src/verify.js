@@ -11,7 +11,7 @@
 //            same code as the dashboard's Revert button, actor "auto-revert") and autofix_reverted. If everything stays
 //            fine for AUTOFIX.verifyMinutes after the deploy → verified, and autofix_merged says what was checked.
 import { addEvent, alertFor, revertAutofix } from './autofix.js';
-import { approvalAlert, checksSummary, needsApproval, remindApprovals } from './approval.js';
+import { checksSummary, needsApproval, notifyApproval, remindApprovals } from './approval.js';
 import { AUTOFIX, AUTOFIX_TARGETS, GATE } from './checks.js';
 import { checkBudget } from './budget.js';
 import { watchDeploys } from './deploys.js';
@@ -126,7 +126,7 @@ export async function watchFixes(env, { nowMs = Date.now(), settings, buildFn = 
         if (!claim.meta || !claim.meta.changes) continue;
         await addEvent(db, e.id, 'yondr-ops', 'awaiting_approval', `Pull request #${n}: every check passed (including the auto-fix guard) and auto-merge is off. Waiting for an owner to approve it in Ops.`);
         const updated = await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(e.id).first();
-        await alertFor(env, updated, 'autofix_awaiting_approval', settings, approvalAlert(updated));
+        await notifyApproval(env, updated, settings, { nowMs });
         out.awaiting++;
       }
     }

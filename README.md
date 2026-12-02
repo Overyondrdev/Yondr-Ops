@@ -146,7 +146,7 @@ With the `CF_API_TOKEN` secret (without it these show "not checked" and never al
 | `autofix_started` | info | The engine started on a feedback item | opt-in |
 | `autofix_merged` | info | An automatic fix is live and verified (says what was checked) | opt-in |
 | `autofix_failed` | high | Checks failed or the engine gave up | new people |
-| `autofix_awaiting_approval` | warning (critical for a critical bug) | An automatic fix passed its checks and waits for an owner's **Approve and publish** (what bug, which page, link to the approval screen). Reminder ("Reminder: …") every 24 hours while it waits | **Owners always** (can't be switched off); an owner's quiet hours hold it back unless the bug is critical |
+| `autofix_awaiting_approval` | warning (critical for a critical bug) | An automatic fix passed its checks and waits for an owner's **Approve and publish** (what bug, which page, link to the approval screen). Reminder ("Reminder: …") every 24 hours while it waits | **Owners always** (can't be switched off); an owner's quiet hours hold it back unless the bug is critical, and it is sent at the first 5-minute run after they end; the 24-hour reminder counts from when an owner was actually told |
 | `autofix_reverted` | warning | An automatic fix was reverted (by an admin, or automatically after a failed deploy/site check) | new people |
 | `autofix_budget_warning` | warning | This month's auto-fix Claude API spend reached 50 % / 70 % of the budget (once each a month) | **Owners always**, quiet hours ignored |
 | `autofix_budget_projection` | warning | At the current pace the month will cost more than the budget (at most once a day) | **Owners always**, quiet hours ignored |

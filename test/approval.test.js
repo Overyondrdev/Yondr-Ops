@@ -229,7 +229,7 @@ test('backstop: pending checks or auto-merge already on → left alone', async (
 });
 
 test('waiting for days is never a failure: no timeout, no revert, a reminder every 24 hours', async (t) => {
-  const id = fix({ status: 'awaiting_approval', awaiting_at: new Date(T0).toISOString(), updated_at: new Date(T0).toISOString() });
+  const id = fix({ status: 'awaiting_approval', awaiting_at: new Date(T0).toISOString(), approval_reminded_at: new Date(T0).toISOString(), updated_at: new Date(T0).toISOString() });
   github(t);
   await watchFixes(env, { nowMs: T0 + 23 * H });
   assert.equal(subjects().length, 0);
@@ -241,6 +241,30 @@ test('waiting for days is never a failure: no timeout, no revert, a reminder eve
   assert.equal(subjects().length, 2);
   assert.equal(get(id).status, 'awaiting_approval');
   assert.ok(!events(id).some((e) => e.status === 'failed'));
+});
+
+test('an approval alert held back by the owner\'s quiet hours is sent once they end, then daily', async (t) => {
+  const sid = env.DB.sqlite.prepare("INSERT INTO subscribers (email, quiet_start, quiet_end, timezone, created_by, created_at, updated_at) VALUES (?, '21:00', '06:30', 'UTC', 'x', 'x', 'x') RETURNING id").get(OWNER).id;
+  assert.ok(sid);
+  const night = Date.parse('2026-12-02T05:15:00Z');
+  const id = fix({ status: 'pr_open' });
+  github(t);
+  await watchFixes(env, { nowMs: night });
+  assert.equal(get(id).status, 'awaiting_approval');
+  assert.equal(subjects().length, 0, 'held back: quiet hours');
+  assert.equal(get(id).approval_reminded_at, null);
+  await watchFixes(env, { nowMs: night + 10 * 60_000 });
+  assert.equal(subjects().length, 0);
+  await watchFixes(env, { nowMs: Date.parse('2026-12-02T06:35:00Z') });
+  assert.deepEqual(subjects().map((s) => s.split(':')[0]), ['Auto-fix waiting for your approval']);
+  await watchFixes(env, { nowMs: Date.parse('2026-12-02T12:00:00Z') });
+  assert.equal(subjects().length, 1);
+  // 24 hours after the owner was actually told: a reminder.
+  await watchFixes(env, { nowMs: Date.parse('2026-12-03T06:30:00Z') });
+  assert.equal(subjects().length, 1);
+  await watchFixes(env, { nowMs: Date.parse('2026-12-03T06:40:00Z') });
+  assert.equal(subjects().length, 2);
+  assert.match(subjects()[1], /^Reminder: /);
 });
 
 test('overview and daily digest list fixes waiting for approval', async () => {
