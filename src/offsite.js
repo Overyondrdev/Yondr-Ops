@@ -28,13 +28,15 @@ const NEEDED = ['OFFSITE_R2_ENDPOINT', 'OFFSITE_R2_BUCKET', 'OFFSITE_R2_ACCESS_K
 /** The weekly day (UTC). Pure. */
 export const isOffsiteDay = (nowMs) => new Date(nowMs).getUTCDay() === OFFSITE_WEEKDAY;
 
+function trimSlashes(s) { let e = s.length; while (e > 0 && s[e - 1] === '/') e--; return s.slice(0, e); }
+
 /** Which settings are missing (names only). Pure. */
 export function offsiteConfig(env) {
   const missing = NEEDED.filter((n) => !env[n]);
   if (missing.length) return { ready: false, missing };
   return {
     ready: true, missing: [],
-    endpoint: String(env.OFFSITE_R2_ENDPOINT).replace(/\/+$/, ''), bucket: String(env.OFFSITE_R2_BUCKET),
+    endpoint: trimSlashes(String(env.OFFSITE_R2_ENDPOINT)), bucket: String(env.OFFSITE_R2_BUCKET),
     accessKeyId: String(env.OFFSITE_R2_ACCESS_KEY_ID), secretAccessKey: String(env.OFFSITE_R2_SECRET_ACCESS_KEY), region: 'auto',
   };
 }
