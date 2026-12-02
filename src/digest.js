@@ -5,6 +5,7 @@ import { awaitingList } from './approval.js';
 import { digestLine, loadBudget } from './budget.js';
 import { DASHBOARD_URL } from './checks.js';
 import { directoryDigestLine, readMeta, readPeople } from './directory.js';
+import { offsiteLine, offsiteStatus } from './offsite.js';
 import { getInternal, setInternal } from './settings.js';
 
 export async function maybeDailyDigest(env, settings, nowMs) {
@@ -69,10 +70,13 @@ export async function weeklyBackupDigest(env, settings, nowMs) {
     lines.push('', 'Last restore drill:');
     for (const d of drills) lines.push(`• ${d.db}: ${d.status === 'ok' ? 'restored fine' : d.status} (${d.started_at.slice(0, 10)})`);
   } else lines.push('', 'No restore drill has run yet (1st of each month, or Backups → Run restore drill).');
+  // Weekly encrypted copy in the second Cloudflare account (src/offsite.js, Sundays).
+  let offsite = null;
+  try { offsite = await offsiteStatus(env); lines.push('', offsiteLine(offsite) + '.'); } catch (e) { lines.push('', `Offsite copy: couldn't read the status (${e && e.message}).`); }
   await dispatch(env, {
     type: 'backup_ok_weekly_digest', kind: 'digest', severity: 'info',
-    title: allOk ? 'Weekly backups: all good' : 'Weekly backups: some nights failed',
-    detail: (results.length ? '' : 'No backups ran last week.\n') + lines.join('\n'), done: 'Backups run every night at 03:17 UTC and are kept in R2 (yondr-ops-backups).',
+    title: !allOk ? 'Weekly backups: some nights failed' : offsite && offsite.last_run && !offsite.last_run.ok ? 'Weekly backups: offsite copy failed' : 'Weekly backups: all good',
+    detail: (results.length ? '' : 'No backups ran last week.\n') + lines.join('\n'), done: 'Backups run every night at 03:17 UTC and are kept in R2 (yondr-ops-backups); every Sunday an encrypted copy goes to the second Cloudflare account.',
     link: `${DASHBOARD_URL}/#backups`,
   }, { settings, nowMs });
 }

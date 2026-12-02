@@ -142,7 +142,8 @@ With the `CF_API_TOKEN` secret (without it these show "not checked" and never al
 | `config_drift` | warning | Access Bypass app incomplete, inventory changed, overyondr.com changed, host behind Access | opt-in |
 | `usage_limit` | warning / high | Daily usage ≥ 70 % / 90 % of the free plan | opt-in |
 | `backup_failed` | high | A nightly backup failed | new people |
-| `backup_ok_weekly_digest` | info | Mondays: last week's backups | opt-in |
+| `offsite_backup_failed` | high | The weekly encrypted offsite copy (Sundays) failed for one or more databases, or its retention failed | **Owners always** (can't be switched off) |
+| `backup_ok_weekly_digest` | info | Mondays: last week's backups, the last restore drill and the **offsite copy** line | opt-in |
 | `autofix_started` | info | The engine started on a feedback item | opt-in |
 | `autofix_merged` | info | An automatic fix is live and verified (says what was checked) | opt-in |
 | `autofix_failed` | high | Checks failed or the engine gave up | new people |
@@ -241,7 +242,7 @@ hidden behind it.
 | **Sites & checks** (`#checks`) | Every check with details, mutes, *Run checks now*; link to **Incidents** (`#incidents`) | admins |
 | **Errors** (`#errors`) | Server errors per Worker (1 h, 24 h, per hour) and browser errors per project with recent examples | admins |
 | **Deploys** (`#deploys`, `#deploys/<worker>`) | Recent deployments and versions per Worker (who, when, source), deploy-watch results, **Roll back** | admins; rollback owners |
-| **Auto-fixes**, **Backups**, **Alerts**, **Settings** | As before; Backups adds **Restore drills** | admins |
+| **Auto-fixes**, **Backups**, **Alerts**, **Settings** | As before; Backups adds **Restore drills** and the **Offsite copy** (owners: Copy offsite now, Generate encryption key) | admins |
 | **People & permissions** (`#people`, `#people/review`) | Feedback/Ops owners and admins (change roles here), everyone across tools, remove-from-all-tools checklist, access review | admins |
 | **Keys** (`#keys`) | Key-expiry calendar | admins; removing owners |
 | **Audit log** (`#audit`) | Every change in ops, filter by who and what | admins |
@@ -366,7 +367,7 @@ Still **3 cron triggers** (Workers Free: 5 per account):
 | --- | --- |
 | `*/5 * * * *` | Monitoring: gate checks, Cloudflare checks (builds, Access, inventory, usage, **server errors**, **Access seats** daily), state machine, incidents → issues, uptime history, daily digest |
 | `2-59/5 * * * *` | Auto-fix queue, watch and verification, spend checks, **deploy watch** |
-| `17 3 * * *` | Backups, then (`src/daily.js`) the **restore drill** on the 1st, **key expiry**, the **quarterly access review**, retention of `check_history` (35 days) and error stats (8 days) |
+| `17 3 * * *` | Backups, then (`src/daily.js`) the **offsite copy** on Sundays, the **restore drill** on the 1st, **key expiry**, the **quarterly access review**, retention of `check_history` (35 days) and error stats (8 days) |
 
 ## APIs for other systems
 
@@ -447,6 +448,14 @@ Also readable by signed-in admins (with `switched_on`, `autofix_max_per_hour` an
   `warnings`…), approvals and the cost of every run.
 - `POST /api/autofix/budget/approve` `{ "amount_usd": 25 }` (owners, CSRF header): approve more spend for the current
   month (whole dollars 1–100, default 25). Audited (`autofix.budget.approve`), sends `autofix_budget_approved`.
+
+### Dashboard API for backups (admins; offsite copy owners only)
+
+- `GET /api/backups` → `{ backups, databases, bucket, offsite }`; `offsite` = `{ configured, missing, key_error,
+  key_fingerprint, bucket, last_run: { started_at, finished_at, ok, files, failed }, files, last_ok, line }` (never a
+  secret). The Overview's `backups.offsite` has the same fields without `files`.
+- `POST /api/backups/offsite/run` (owners, CSRF header): copy the latest backups offsite now (202; 409 when not set up;
+  429 within 10 minutes of the last run). Audited (`backups.offsite`).
 
 ## Auto-fixes and one-click revert
 
@@ -712,6 +721,8 @@ every database. **Personal-data** databases (Christmas cards: client addresses, 
 backed up the same way; only owners can download them. Only files under `backups/` matching the pattern are ever deleted. Each run is logged (size, tables, rows,
 duration, error); a failure sends `backup_failed`; Mondays send `backup_ok_weekly_digest`.
 
+Every **Sunday** an encrypted copy of the latest good backups also goes to a **second Cloudflare account** (below).
+
 **Download**: Backups tab → *Download* (admins; streamed from R2; logged). Christmas-cards backups: **owners only**.
 
 ### Restore
@@ -737,6 +748,70 @@ Each file starts with `PRAGMA defer_foreign_keys = true;`, then every table, the
 before the tables that point to them, since 1 Dec 2026), then indexes, triggers and views. Files written before then put
 each table's rows straight after its table, in alphabetical order; to restore one of those by hand, run the drill's
 `restoreOrder()` over it first, or create all tables before running the rows.
+
+### Offsite copy (second Cloudflare account)
+
+The nightly backups sit in the same Cloudflare account as the live databases: if that account were lost or locked, both
+would go together. So every **Sunday** (backup cron, `src/daily.js`; owners can also press **Copy offsite now** in the
+Backups tab) `src/offsite.js` copies the **latest good backup of every database** to R2 bucket
+**`yondr-backups-offsite`** in the owner's **second Cloudflare account** (`daaee4f6…348c`), over R2's S3-compatible API
+(Signature Version 4, implemented in plain JS) with an access key that can only read and write that one bucket.
+
+- **Encrypted first, every file** (AES-256-GCM, WebCrypto) with the secret `OFFSITE_BACKUP_KEY` (32 random bytes,
+  base64). Nothing leaves unencrypted, Christmas-card addresses included. File: `offsite/<db>/<YYYY-MM-DD>.sql.gz.enc`
+  (the day of the backup), format `YOB1` | key fingerprint (8 bytes of SHA-256 of the key) | IV (12) | ciphertext + tag.
+- **The owner keeps a copy of `OFFSITE_BACKUP_KEY` outside Cloudflare** (password manager). Ops never stores it
+  anywhere else: a key that only lived in the lost account would make the offsite copy useless. The Backups tab shows
+  the configured key's fingerprint so the owner can check it matches their copy.
+- **Retention offsite**: per database the **8 newest** weekly copies and the **first copy of each of the 12 newest
+  months**. Only objects matching `offsite/<db>/<day>.sql.gz.enc` are ever deleted (`deleteObject` refuses anything
+  else; `npm run check` enforces it). Retention only runs when every copy of that run succeeded.
+- Logged in D1 table `offsite_copies` (database, backup day, size, SHA-256 of the encrypted file, error). The Backups tab
+  and Overview say e.g. *"Offsite copy: 2026-12-06, 6 files, OK"*; Monday's `backup_ok_weekly_digest` includes it; a
+  failure sends **`offsite_backup_failed`** to owners (always).
+- **Not set up** (any of the five settings below missing): nothing runs, nothing alerts; Overview → Setup gaps and the
+  Backups tab say *"Offsite copy not set up"*.
+
+| Setting | Kind | Value |
+| --- | --- | --- |
+| `OFFSITE_R2_ENDPOINT` | var (`wrangler.jsonc`) | `https://daaee4f62a02d2fa043f8e3c9eb4348c.r2.cloudflarestorage.com` |
+| `OFFSITE_R2_BUCKET` | var (`wrangler.jsonc`) | `yondr-backups-offsite` |
+| `OFFSITE_R2_ACCESS_KEY_ID` | secret | *Access Key ID* of an R2 API token in the second account, **Object Read & Write**, that bucket only |
+| `OFFSITE_R2_SECRET_ACCESS_KEY` | secret | its *Secret Access Key* |
+| `OFFSITE_BACKUP_KEY` | secret | 32 random bytes, base64: Backups tab → **Generate encryption key** (owners; made in your browser, shown once, never sent to Ops) or `openssl rand -base64 32` |
+
+**Setting it up (owner, browser only)**
+
+1. Sign in to Cloudflare and switch to the **second account** (account menu → the account whose ID is `daaee4f62a02d2fa043f8e3c9eb4348c`, named after the owner).
+2. **R2 Object Storage** → if asked, **enable R2** (the free tier is enough; Cloudflare may ask for a payment method).
+   → **Create bucket** → name `yondr-backups-offsite`, location *Automatic*, default storage class *Standard* → Create.
+   Leave public access **off** and add no custom domain.
+3. **R2 Object Storage → Manage R2 API Tokens** (or *API Tokens* on the R2 overview) → **Create API token** →
+   name `yondr-ops offsite backups`, permission **Object Read & Write**, **Specify bucket(s)** → `yondr-backups-offsite`
+   only, TTL: 1 year (put the date in Ops → Keys) → Create. Copy the **Access Key ID** and **Secret Access Key**
+   (shown once). Don't paste them in chat or email.
+4. Ops → **Backups** → **Generate encryption key**. Save the key in your password manager (outside Cloudflare) first.
+5. Switch back to the main account (ID `3fac6c19097c5692e17198cffa818085`) → **Workers & Pages** → `yondr-ops` → **Settings →
+   Variables and Secrets** → **Add**, type **Secret**, three times: `OFFSITE_R2_ACCESS_KEY_ID`,
+   `OFFSITE_R2_SECRET_ACCESS_KEY`, `OFFSITE_BACKUP_KEY` → **Deploy**.
+6. Ops → **Backups**: the key fingerprint matches the one shown when you generated it → **Copy offsite now** → refresh
+   after a minute: *"Offsite copy: <today>, 6 files, OK"*. In the second account the bucket shows `offsite/…` files.
+
+### Restore from the offsite copy
+
+Only needed when the main account (or its backups) is unavailable.
+
+1. Second Cloudflare account → **R2** → `yondr-backups-offsite` → `offsite/<db>/` → the newest `<day>.sql.gz.enc` →
+   **Download**. (Or `npx wrangler r2 object get yondr-backups-offsite/offsite/<db>/<day>.sql.gz.enc --remote
+   --file=<day>.sql.gz.enc` while logged in to the second account.)
+2. Decrypt with the key you kept (Node 22, no dependencies; this repository):
+   ```bash
+   read -rs OFFSITE_BACKUP_KEY && export OFFSITE_BACKUP_KEY      # paste the key, Enter (not saved in history)
+   node scripts/decrypt-offsite.mjs yondr-feedback-2026-12-06.sql.gz.enc feedback.sql.gz
+   gunzip feedback.sql.gz                                         # → feedback.sql
+   ```
+   It checks the key fingerprint and the GCM tag: a wrong key or a damaged file is refused, never half-decrypted.
+3. Continue with **Restore** above from step 2 (load into a new, empty database in whichever account is in use).
 
 ## Security model
 
@@ -770,6 +845,8 @@ Set each with `npx wrangler secret put NAME` (or dashboard → Workers → yondr
 | `OPS_INGEST_TOKEN` | `/api/events`, `/api/autofix/*` | Random, ≥ 32 characters: `openssl rand -hex 32`. The same value goes to the feedback tool (Worker secret) and GitHub Actions (org secret) |
 | `RESEND_API_KEY` | `resend` transport only | Resend → API Keys → *Sending access*, domain `overyondrdev.com` |
 | `SLACK_WEBHOOK_<NAME>` | Slack alerts | Slack → Apps → Incoming Webhooks → Add to channel → copy URL. One secret per channel, e.g. `SLACK_WEBHOOK_OPS` |
+| `OFFSITE_R2_ACCESS_KEY_ID`, `OFFSITE_R2_SECRET_ACCESS_KEY` | Offsite copy | R2 API token in the **second** Cloudflare account (`daaee4f6…348c`), **Object Read & Write**, bucket `yondr-backups-offsite` only ("Offsite copy" → Setting it up). Expiry ≤ 1 year: calendar it |
+| `OFFSITE_BACKUP_KEY` | Offsite copy (encryption) | 32 random bytes, base64 (Backups → *Generate encryption key*, or `openssl rand -base64 32`). **Keep a copy outside Cloudflare.** Never rotate without keeping the old key (older copies need it) |
 
 Bindings: `AI` (Workers AI, the auto-fix classifier; about one small request per bug report, against the 10k
 neurons/day free allowance); `DRILL_DB` (D1 `yondr-ops-restore-drill`, `456502b9-…`, already created: scratch database
@@ -779,7 +856,7 @@ reads `directory:meta` and, for the digest's names, `directory:v1`. KV bindings 
 `npm run check` enforces it: only `src/directory.js` touches it, with `get` only).
 
 Plain variables (in `wrangler.jsonc`, safe to commit): `YONDR_AUTH_PUBLIC_JWK`, `ALLOWED_EMAIL_DOMAINS`,
-`EMAIL_FROM`, `EMAIL_FROM_NAME`, `EMAIL_TRANSPORT`. Keep every variable there: `wrangler deploy` replaces dashboard
+`EMAIL_FROM`, `EMAIL_FROM_NAME`, `EMAIL_TRANSPORT`, `OFFSITE_R2_ENDPOINT`, `OFFSITE_R2_BUCKET`. Keep every variable there: `wrangler deploy` replaces dashboard
 plain-text variables.
 
 ## First deploy (owner approval needed: new Worker, host, database and bucket)

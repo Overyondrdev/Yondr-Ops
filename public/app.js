@@ -305,6 +305,7 @@
       btn('Back up now', function (e) { e.target.disabled = true; api('backups/run', { method: 'POST' }).then(function () { toast('Backup started. Refresh in a minute.'); }).catch(function (er) { e.target.disabled = false; fail(er); }); }, 'primary')]),
       !d.bucket ? h('div', { class: 'banner red', text: 'The R2 bucket binding (BACKUPS) is missing.' }) : null,
       h('div', { class: 'grid three' }, d.databases.map(function (db) { return h('div', { class: 'card' }, [h('b', { text: db.name }), h('div', { class: 'small muted', text: (db.bound ? 'Connected' : 'Not connected') + (db.pii ? ' · personal data: shorter retention, owners-only download' : '') })]); })),
+      offsiteSection(d.offsite),
       h('h2', { class: 'group', text: 'History' }),
       rows.length ? h('div', { class: 'tablewrap' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['Day', 'Database', 'Status', 'Size', 'Tables', 'Rows', 'Took', ''].map(function (t) { return h('th', { scope: 'col', text: t }); }))]), h('tbody', {}, rows)])])
         : h('div', { class: 'empty', text: 'No backups yet.' }),
@@ -312,6 +313,38 @@
       h('div', { class: 'card' }, [h('p', { text: 'A backup is a gzip\'d SQL file. To restore, a developer unzips it and loads it into an EMPTY database (never over live data without the owner\'s say-so):' }),
         h('pre', { class: 'code', text: 'gunzip yondr-feedback-2026-11-27.sql.gz\nnpx wrangler d1 create yondr-feedback-restore\nnpx wrangler d1 execute yondr-feedback-restore --remote --file=yondr-feedback-2026-11-27.sql' }),
         h('p', { class: 'small muted', text: 'Full procedure, including swapping a restored database in: README "Restore".' })])]);
+  }
+
+  // Offsite copy: every Sunday the latest backups go, encrypted, to the second Cloudflare account (README "Offsite copy").
+  function offsiteSection(o) {
+    if (!o) return null;
+    var bad = !o.configured || (o.last_run && !o.last_run.ok);
+    var files = (o.files || []).map(function (f) {
+      return h('tr', {}, [h('td', { text: f.db }), h('td', { text: f.backup_day || '—' }), h('td', {}, [pill(f.deleted_at ? 'deleted' : f.status, f.deleted_at ? 'st-skipped' : 'st-' + f.status)]),
+        h('td', { class: 'num', text: size(f.bytes) }), h('td', { class: 'small muted', text: f.error || '' })]);
+    });
+    var actions = isOwner() ? h('p', {}, [
+      o.configured ? btn('Copy offsite now', function (e) { e.target.disabled = true; api('backups/offsite/run', { method: 'POST' }).then(function () { toast('Offsite copy started. Refresh in a minute.'); }).catch(function (er) { e.target.disabled = false; fail(er); }); }) : null, ' ',
+      btn('Generate encryption key', function (e) { generateOffsiteKey(e.target.parentNode.parentNode); })]) : null;
+    return h('div', {}, [h('h2', { class: 'group', text: 'Offsite copy' }),
+      h('div', { class: 'card' }, [h('p', {}, [h('b', { class: bad ? 'warn-text' : 'ok-text', text: o.line })]),
+        h('p', { class: 'small muted', text: 'Every Sunday the latest good backup of each database is encrypted (AES-256-GCM) and copied to the bucket ' + (o.bucket || 'yondr-backups-offsite') + ' in the second Cloudflare account. Kept: 8 weekly and 12 monthly copies.' + (o.key_fingerprint ? ' Key fingerprint: ' + o.key_fingerprint + '.' : '') }),
+        !o.configured && o.missing && o.missing.length ? h('p', { class: 'small', text: 'Missing: ' + o.missing.join(', ') + ' (README "Offsite copy").' }) : null,
+        files.length ? h('div', { class: 'tablewrap' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['Database', 'Backup of', 'Status', 'Size', ''].map(function (t) { return h('th', { scope: 'col', text: t }); }))]), h('tbody', {}, files)])]) : null,
+        actions])]);
+  }
+  // Made in this browser, shown once, never sent to Ops or stored: the owner keeps a copy outside Cloudflare and pastes
+  // it into the yondr-ops secret OFFSITE_BACKUP_KEY.
+  function generateOffsiteKey(where) {
+    var raw = crypto.getRandomValues(new Uint8Array(32));
+    var b64 = btoa(String.fromCharCode.apply(null, raw));
+    crypto.subtle.digest('SHA-256', raw).then(function (dg) {
+      var fp = Array.from(new Uint8Array(dg)).slice(0, 8).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+      var old = where.querySelector('.offsite-key'); if (old) old.remove();
+      where.appendChild(h('div', { class: 'offsite-key' }, [
+        h('p', {}, [h('b', { text: 'Your new key (shown once; Ops does not keep it):' })]), h('pre', { class: 'code', text: b64 }),
+        h('p', { class: 'small', text: 'Fingerprint: ' + fp + '. 1) Save the key in your password manager or another safe place OUTSIDE Cloudflare: if the Cloudflare account were lost, only that copy can decrypt the offsite backups. 2) Paste it into Cloudflare → Workers → yondr-ops → Settings → Variables and Secrets → OFFSITE_BACKUP_KEY (type Secret). 3) Reload this page: the fingerprint shown above must match.' })]));
+    });
   }
 
   // ------------------------------------------------------------- Auto-fixes
@@ -628,7 +661,8 @@
     var bk = d.backups.error ? [h('p', { text: d.backups.error })] : [table(['Database', 'Last good backup', 'Last drill'], d.backups.databases.map(function (b) {
       var dr = (d.backups.drills || []).filter(function (x) { return x.db === b.db; })[0];
       return h('tr', {}, [h('td', { text: b.db }), h('td', {}, [b.last_status === 'failed' ? pill('Failed', 'st-fail') : null, ' ', b.last_ok ? ago(b.last_ok) : 'never']),
-        h('td', {}, [dr ? pill(dr.status === 'ok' ? 'OK' : dr.status, dr.status === 'ok' ? 'st-ok' : 'st-fail') : h('span', { class: 'muted', text: 'none yet' })])]); }))];
+        h('td', {}, [dr ? pill(dr.status === 'ok' ? 'OK' : dr.status, dr.status === 'ok' ? 'st-ok' : 'st-fail') : h('span', { class: 'muted', text: 'none yet' })])]); })),
+      d.backups.offsite ? h('p', { class: !d.backups.offsite.configured || (d.backups.offsite.last_run && !d.backups.offsite.last_run.ok) ? 'warn-text' : 'small muted', text: d.backups.offsite.line }) : null];
     var gaps = [];
     if (d.setup.error) gaps.push(h('p', { text: d.setup.error }));
     else {

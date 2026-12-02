@@ -18,6 +18,7 @@ import { commentIssue, createIssue, getIssue, issueFromFeedback, listIssues, upd
 import { keysReport, validateKey } from './keys.js';
 import { overview } from './overview.js';
 import { changeFeedbackAdmin, directory, reviewList, STALE_DAYS } from './people.js';
+import { offsiteConfig, offsiteLine, offsiteStatus, runOffsite } from './offsite.js';
 import { maybeQuarterlyReview, nextReviewDate } from './review.js';
 import { publicStatus } from './status.js';
 
@@ -221,7 +222,21 @@ export async function handleApi(request, env, ctx, route, user) {
 
   if (m === 'GET' && route === 'backups') {
     const { results } = await db.prepare('SELECT * FROM backups ORDER BY id DESC LIMIT 300').all();
-    return json({ backups: results, databases: BACKUP_DATABASES.map((d) => ({ name: d.name, pii: !!d.pii, bound: !!env[d.binding] })), bucket: !!env.BACKUPS });
+    const offsite = await offsiteStatus(env);
+    return json({ backups: results, databases: BACKUP_DATABASES.map((d) => ({ name: d.name, pii: !!d.pii, bound: !!env[d.binding] })), bucket: !!env.BACKUPS,
+      offsite: { ...offsite, line: offsiteLine(offsite) } });
+  }
+  // Owners: copy the latest backups to the second Cloudflare account now (src/offsite.js; normally Sundays).
+  if (m === 'POST' && route === 'backups/offsite/run') {
+    if (!owner) return ownerOnly();
+    const cfg = offsiteConfig(env);
+    if (!cfg.ready) return json({ error: `Offsite copy not set up: missing ${cfg.missing.join(', ')} (README "Offsite copy").` }, 409);
+    const last = await db.prepare("SELECT started_at FROM runs WHERE kind = 'offsite' ORDER BY id DESC LIMIT 1").first();
+    if (last && Date.now() - Date.parse(last.started_at) < 10 * 60_000) return json({ error: 'An offsite copy ran less than 10 minutes ago.' }, 429);
+    await audit(db, me, 'backups.offsite');
+    const job = runOffsite(env, { trigger: 'manual' }).catch((e) => console.error('manual offsite copy failed', e && e.stack));
+    if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+    return json({ ok: true, started: true }, 202);
   }
   if (m === 'POST' && route === 'backups/run') {
     const last = await db.prepare("SELECT started_at FROM runs WHERE kind = 'backup' ORDER BY id DESC LIMIT 1").first();

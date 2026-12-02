@@ -86,6 +86,20 @@ for (const f of files.filter((f) => f.startsWith('src/') && f.endsWith('.js') &&
   if (/env\.DRILL_DB\b/.test(readFileSync(join(ROOT, f), 'utf8').replace(/^\s*\/\/.*$/gm, '').replace(/!env\.DRILL_DB|env\.DRILL_DB \?|env\.DRILL_DB\)|env\.DRILL_DB &&/g, ''))) problems.push(`${f}: only src/drill.js may use the scratch database DRILL_DB`);
 }
 
+// 4c. The offsite backup bucket (second Cloudflare account, src/offsite.js). Only src/offsite.js talks to it, and the ONE
+//     delete there is guarded so it can only remove offsite copies (offsite/<db>/<day>.sql.gz.enc), nothing else.
+{
+  const off = readFileSync(join(ROOT, 'src/offsite.js'), 'utf8');
+  const code = off.replace(/^\s*\/\/.*$/gm, '');
+  if ((code.match(/'DELETE'/g) || []).length !== 2) problems.push("src/offsite.js: exactly one S3 DELETE (in deleteObject) is allowed, plus the 404 tolerance check");
+  if (!/export async function deleteObject\(cfg, key, fetchFn = fetch\) \{\n\s*if \(!OFFSITE_KEY_RE\.test\(key\)\) throw/.test(off)) problems.push('src/offsite.js: deleteObject must refuse keys that are not offsite copies (OFFSITE_KEY_RE) before anything else');
+  if (!/export const OFFSITE_KEY_RE = \/\^offsite\\\//.test(off)) problems.push('src/offsite.js: OFFSITE_KEY_RE must only match keys under offsite/');
+  for (const f of files.filter((f) => f.startsWith('src/') && f.endsWith('.js') && f !== 'src/offsite.js')) {
+    const t = readFileSync(join(ROOT, f), 'utf8');
+    if (/env\.OFFSITE_R2_|deleteObject\(/.test(t)) problems.push(`${f}: only src/offsite.js may use the offsite bucket's credentials or delete offsite copies`);
+  }
+}
+
 // 5. Text-file content rules. This repository is public: no personal email addresses (tests use fictional people).
 const FICTIONAL = new Set(['you@overyondr.com', 'name@overyondr.com', 'ada.owner@overyondr.com', 'ben.admin@overyondr.com',
   'cy.staff@overyondr.com', 'dee.new@overyondr.com']);

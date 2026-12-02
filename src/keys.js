@@ -18,6 +18,8 @@ export const SEED_KEYS = [
   { name: 'RESEND_API_KEY', location: 'yondr-christmas-cards Worker secret', rotation_notes: 'Resend → API Keys, sending access, domain overyondrdev.com (one key per sending Worker).' },
   { name: 'ANTHROPIC_API_KEY', location: 'GitHub org secret (Overyondrdev)', rotation_notes: 'Claude Console API key for auto-fix; workspace spend limit $60.' },
   { name: 'OPS_INGEST_TOKEN', location: 'yondr-ops + yondr-feedback Worker secrets, GitHub org secret', rotation_notes: 'Random (openssl rand -hex 32). Change it in all three places at once.' },
+  { name: 'OFFSITE_R2_ACCESS_KEY_ID / OFFSITE_R2_SECRET_ACCESS_KEY', location: 'yondr-ops Worker secrets (R2 token in the second Cloudflare account)', rotation_notes: 'R2 API token scoped to bucket yondr-backups-offsite, Object Read & Write. Create a new token, replace both secrets, then delete the old token. README "Offsite copy".' },
+  { name: 'OFFSITE_BACKUP_KEY', location: 'yondr-ops Worker secret + a copy kept by the owner OUTSIDE Cloudflare', rotation_notes: 'Encrypts the offsite backup copies. Never rotate without keeping the old key: older copies need it to decrypt. README "Offsite copy".' },
   { name: 'GOOGLE_CLIENT_SECRET', location: 'yondr-auth Worker secret', rotation_notes: 'Google OAuth client secret (project overyondrdev-sign-in). auth/README.md in overyondr-website-v1.' },
   { name: 'SESSION_PRIVATE_JWK', location: 'yondr-auth Worker secret', rotation_notes: 'Session signing key. Rotating it means a new public key in every site (auth/README.md "key rotation").' },
 ];
