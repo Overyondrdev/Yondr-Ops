@@ -187,7 +187,7 @@
     return h('div', {}, [head('Incidents', 'Every time a check started failing, and when it was fixed.'),
       rows.length ? h('div', { class: 'list' }, rows) : h('div', { class: 'empty', text: 'No incidents yet.' }),
       h('h2', { class: 'group', text: 'Mutes' }),
-      mutes.length ? h('div', { class: 'tablewrap' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['Check', 'From', 'Until', 'By', 'Why'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]), h('tbody', {}, mutes)])])
+      mutes.length ? h('div', { class: 'tablewrap', tabindex: '0' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['Check', 'From', 'Until', 'By', 'Why'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]), h('tbody', {}, mutes)])])
         : h('p', { class: 'muted', text: 'No checks have been muted.' })]);
   }
 
@@ -227,10 +227,10 @@
       h('h2', { class: 'group', text: 'People' }),
       list.length ? h('div', { class: 'list' }, list) : h('div', { class: 'empty', text: 'Nobody yet. Owners still get site down / exposed alerts.' }),
       h('h2', { class: 'group', text: 'Alert types' }),
-      h('div', { class: 'tablewrap' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['Type', 'Usual severity', 'What it means'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
+      h('div', { class: 'tablewrap', tabindex: '0' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['Type', 'Usual severity', 'What it means'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
         h('tbody', {}, p.events.map(function (e) { return h('tr', {}, [h('td', {}, [e.label, e.ownerForced ? h('span', { class: 'locked', text: 'Owners always' }) : null]), h('td', {}, [sevPill(e.severity)]), h('td', { text: e.help })]); }))])]),
       h('h2', { class: 'group', text: 'Recently sent' }),
-      log.length ? h('div', { class: 'tablewrap' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['When', 'Alert', 'Channel', 'To', 'Status', 'Error'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]), h('tbody', {}, log)])])
+      log.length ? h('div', { class: 'tablewrap', tabindex: '0' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['When', 'Alert', 'Channel', 'To', 'Status', 'Error'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]), h('tbody', {}, log)])])
         : h('p', { class: 'muted', text: 'No alerts sent yet.' })]);
   }
 
@@ -277,7 +277,7 @@
         h('div', { class: 'field' }, [h('label', { for: 'p-tz', text: 'Time zone' }), tz, tzs])]),
       h('p', { class: 'small muted', text: 'During quiet hours only critical alerts are sent. Leave both times empty for no quiet hours.' }),
       h('label', { class: 'check' }, [active, 'Active (untick to pause all their alerts; owners still get site down / exposed and auto-fix spending)']),
-      h('div', { class: 'tablewrap' }, [h('table', { class: 'rules' }, [h('thead', {}, [h('tr', {}, ['Alert', 'Severity', 'Email', 'Slack'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
+      h('div', { class: 'tablewrap', tabindex: '0' }, [h('table', { class: 'rules' }, [h('thead', {}, [h('tr', {}, ['Alert', 'Severity', 'Email', 'Slack'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
         h('tbody', {}, rows.map(function (r) { return r.tr; }))])]),
       !p.webhooks.length ? h('p', { class: 'small muted', text: 'No Slack webhooks are configured yet (secrets named SLACK_WEBHOOK_…; see README).' }) : null,
       h('div', { class: 'inline' }, [btn('Save', save, 'primary'),
@@ -307,7 +307,7 @@
       h('div', { class: 'grid three' }, d.databases.map(function (db) { return h('div', { class: 'card' }, [h('b', { text: db.name }), h('div', { class: 'small muted', text: (db.bound ? 'Connected' : 'Not connected') + (db.pii ? ' · personal data: shorter retention, owners-only download' : '') })]); })),
       offsiteSection(d.offsite),
       h('h2', { class: 'group', text: 'History' }),
-      rows.length ? h('div', { class: 'tablewrap' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['Day', 'Database', 'Status', 'Size', 'Tables', 'Rows', 'Took', ''].map(function (t) { return h('th', { scope: 'col', text: t }); }))]), h('tbody', {}, rows)])])
+      rows.length ? h('div', { class: 'tablewrap', tabindex: '0' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['Day', 'Database', 'Status', 'Size', 'Tables', 'Rows', 'Took', ''].map(function (t) { return h('th', { scope: 'col', text: t }); }))]), h('tbody', {}, rows)])])
         : h('div', { class: 'empty', text: 'No backups yet.' }),
       h('h2', { class: 'group', text: 'Restoring' }),
       h('div', { class: 'card' }, [h('p', { text: 'A backup is a gzip\'d SQL file. To restore, a developer unzips it and loads it into an EMPTY database (never over live data without the owner\'s say-so):' }),
@@ -402,7 +402,7 @@
       approveControl(sp),
       approvals.length ? h('div', {}, [h('h3', { class: 'group', text: 'Approved this month' }), h('ul', {}, approvals)]) : null,
       h('h3', { class: 'group', text: 'Cost per fix this month' }),
-      costs.length ? h('div', { class: 'tablewrap' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['When', 'Fix', 'Cost'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]), h('tbody', {}, costs)])])
+      costs.length ? h('div', { class: 'tablewrap', tabindex: '0' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['When', 'Fix', 'Cost'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]), h('tbody', {}, costs)])])
         : h('p', { class: 'muted', text: 'No auto-fix runs this month yet.' }),
     ]);
   }
@@ -490,7 +490,7 @@
     if (d.error) kids.push(h('div', { class: 'banner red', role: 'alert', text: d.error }));
     if (pr) {
       kids.push(h('h4', {}, ['The change ', h('span', { class: 'muted small', text: '(' + pr.changed_files + (pr.changed_files === 1 ? ' file, ' : ' files, ') }), h('span', { class: 'plus small', text: '+' + pr.additions }), ' ', h('span', { class: 'minus small', text: '−' + pr.deletions }), h('span', { class: 'muted small', text: ')' })]));
-      kids.push(h('div', { class: 'tablewrap' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['File', 'Added', 'Removed'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
+      kids.push(h('div', { class: 'tablewrap', tabindex: '0' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['File', 'Added', 'Removed'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
         h('tbody', {}, pr.files.map(function (f) { return h('tr', {}, [h('td', { class: 'code-text', text: f.filename }), h('td', { class: 'num plus', text: '+' + f.additions }), h('td', { class: 'num minus', text: '−' + f.deletions })]); }))])]));
       kids.push(h('p', { class: 'links' }, [h('a', { class: 'btn', href: pr.files_url, target: '_blank', rel: 'noopener' }, ['See the diff (Files tab)']), h('a', { class: 'btn', href: pr.html_url, target: '_blank', rel: 'noopener' }, ['Pull request #' + pr.number])]));
     }
@@ -570,7 +570,7 @@
       h('div', { class: 'card form' }, fields.concat(isOwner() ? [h('div', {}, [btn('Save settings', save, 'primary')])] : [])),
       spendPanel(d.spend),
       h('h2', { class: 'group', text: 'Secrets and connections' }),
-      h('div', { class: 'tablewrap' }, [h('table', {}, [h('tbody', {}, secrets)])]),
+      h('div', { class: 'tablewrap', tabindex: '0' }, [h('table', {}, [h('tbody', {}, secrets)])]),
       h('p', { class: 'small muted', text: 'Values are never shown. Set them with `npx wrangler secret put NAME` (README "Secrets").' }),
       h('p', {}, [h('a', { href: '#audit' }, ['Audit log: every change in ops, with who and when'])])]);
   }
@@ -605,7 +605,7 @@
 
   // ------------------------------------------------------------- shared bits
   function table(headers, rows, cls) {
-    return h('div', { class: 'tablewrap' }, [h('table', { class: cls || '' }, [h('thead', {}, [h('tr', {}, headers.map(function (t) { return h('th', { scope: 'col', text: t }); }))]), h('tbody', {}, rows)])]);
+    return h('div', { class: 'tablewrap', tabindex: '0' }, [h('table', { class: cls || '' }, [h('thead', {}, [h('tr', {}, headers.map(function (t) { return h('th', { scope: 'col', text: t }); }))]), h('tbody', {}, rows)])]);
   }
   function card(title, link, kids, cls) {
     return h('section', { class: 'card ' + (cls || '') }, [h('h2', {}, [title, link ? h('a', { class: 'more', href: link[0] }, [link[1] || 'Open', h('span', { class: 'sr', text: ': ' + title })]) : null])].concat(kids));
