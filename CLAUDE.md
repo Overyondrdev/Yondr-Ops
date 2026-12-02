@@ -19,6 +19,7 @@ sign-in, hosts, Access, DNS or deploys.
 | `src/state.js`, `src/monitor.js` | State machine (alert on change, reminders, mutes, incidents); the 5-minute run |
 | `src/alerts.js`, `src/email.js`, `src/digest.js` | Alert types, routing, message text, delivery and log; digests |
 | `src/backups.js` | Nightly D1 → R2 backups, retention |
+| `src/offsite.js` | Weekly encrypted offsite copy to the second Cloudflare account (S3 SigV4, AES-256-GCM), its retention; `scripts/decrypt-offsite.mjs` decrypts |
 | `src/triage.js`, `src/classify.js` | Auto-fix triage (owner's rules: only objective bugs), Workers AI classifier, the GitHub issue |
 | `src/verify.js` | Auto-fix watch: PR backstop, deploy + site verification, automatic revert (own cron) |
 | `src/autofix.js`, `src/github.js` | Auto-fix log and one-click revert |
@@ -55,7 +56,8 @@ sign-in, hosts, Access, DNS or deploys.
   opens the admin API. Don't loosen these; keep the tests.
 - **Other tools' databases are read-only** (`FEEDBACK_DB`, `ADS_DB`, `REQUESTS_DB`, `CARDS_DB`, `ASSETS_DB`): always through
   `readOnly()`; `npm run check` enforces it. **Never implement deletion of live data.** Only backup files under
-  `backups/` in R2 are deleted, by the retention rules.
+  `backups/` in R2 are deleted, by the retention rules, and offsite copies under `offsite/` in the offsite bucket
+  (`src/offsite.js`, guarded `deleteObject`; `npm run check` enforces it).
 - **Own data** (D1 `yondr-ops`): schema changes additive and idempotent (`IF NOT EXISTS`, `ADDED_COLUMNS`);
   `autofix_events` and `issue_events` are append-only. Locally use `--local` only; never run commands against remote
   databases without the owner's say-so.

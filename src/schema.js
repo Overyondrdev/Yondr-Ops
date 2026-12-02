@@ -108,7 +108,7 @@ export const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS alerts_created ON alerts(created_at)`,
   `CREATE TABLE IF NOT EXISTS runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind TEXT NOT NULL,               -- monitor | backup | digest
+    kind TEXT NOT NULL,               -- monitor | backup | digest | offsite
     started_at TEXT NOT NULL,
     finished_at TEXT,
     ok INTEGER,
@@ -131,6 +131,23 @@ export const SCHEMA = [
     deleted_at TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS backups_db ON backups(db, day)`,
+  // Weekly encrypted copies of the latest good backups in the second Cloudflare account (src/offsite.js).
+  `CREATE TABLE IF NOT EXISTS offsite_copies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER,
+    db TEXT NOT NULL,
+    backup_id INTEGER,
+    backup_day TEXT,
+    object_key TEXT,                  -- offsite/<db>/<YYYY-MM-DD>.sql.gz.enc in the offsite bucket
+    status TEXT NOT NULL,             -- ok | failed
+    bytes INTEGER,
+    sha256 TEXT,                      -- of the encrypted file
+    error TEXT,
+    via TEXT,                         -- weekly | manual
+    created_at TEXT NOT NULL,
+    deleted_at TEXT                   -- removed by offsite retention
+  )`,
+  `CREATE INDEX IF NOT EXISTS offsite_copies_run ON offsite_copies(run_id)`,
   `CREATE TABLE IF NOT EXISTS autofixes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     feedback_id INTEGER,

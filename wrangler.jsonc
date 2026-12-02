@@ -53,10 +53,14 @@
     "EMAIL_FROM": "alerts@overyondrdev.com",
     "EMAIL_FROM_NAME": "Yondr Ops",
     // cloudflare | resend | off (the owner can override it in Settings).
-    "EMAIL_TRANSPORT": "resend"
+    "EMAIL_TRANSPORT": "resend",
+    // Offsite copy of the backups (src/offsite.js, README "Offsite copy"): R2's S3 API in the owner's SECOND Cloudflare
+    // account (daaee4f6…348c) and its bucket. Not secret. The access key and the encryption key are secrets.
+    "OFFSITE_R2_ENDPOINT": "https://daaee4f62a02d2fa043f8e3c9eb4348c.r2.cloudflarestorage.com",
+    "OFFSITE_R2_BUCKET": "yondr-backups-offsite"
     // Secrets (npx wrangler secret put NAME; README "Secrets"): CF_API_TOKEN, CF_DEPLOY_TOKEN (rollback only),
     // GITHUB_TOKEN, OPS_INGEST_TOKEN, RESEND_API_KEY (only for the resend transport), SLACK_WEBHOOK_<NAME> (one per
-    // Slack channel).
+    // Slack channel), OFFSITE_R2_ACCESS_KEY_ID + OFFSITE_R2_SECRET_ACCESS_KEY + OFFSITE_BACKUP_KEY (offsite copy).
   },
   // Platform rule: no public *.workers.dev or preview URLs; the tool lives only on its custom domain.
   "workers_dev": false,

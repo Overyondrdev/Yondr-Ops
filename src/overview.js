@@ -16,6 +16,7 @@ import { issueCounts } from './issues.js';
 import { keysReport } from './keys.js';
 import { loadBudget } from './budget.js';
 import { readOnly } from './readonly.js';
+import { offsiteConfig, offsiteLine, offsiteStatus } from './offsite.js';
 import { nextReviewDate } from './review.js';
 import { getSettings } from './settings.js';
 
@@ -57,7 +58,7 @@ export async function overview(env, { nowMs = Date.now() } = {}) {
     part(async () => {
       const { results } = await db.prepare(`SELECT db, MAX(CASE WHEN status = 'ok' THEN created_at END) AS last_ok, MAX(created_at) AS last_run,
         (SELECT status FROM backups b2 WHERE b2.db = backups.db ORDER BY id DESC LIMIT 1) AS last_status FROM backups GROUP BY db ORDER BY db`).all();
-      return { databases: results, drills: await lastDrills(db) };
+      return { databases: results, drills: await lastDrills(db), offsite: await offsiteStatus(env).then((o) => ({ ...o, line: offsiteLine(o), files: undefined })) };
     }),
     part(async () => {
       const r = await db.prepare("SELECT COUNT(*) AS n, SUM(status = 'failed') AS failed FROM alerts WHERE created_at >= ? AND kind != 'test'").bind(since24).first();
@@ -113,7 +114,9 @@ async function setupGaps(env, nowMs) {
   }
   const drill = env.DRILL_DB ? [] : ['DRILL_DB binding (restore drill)'];
   const feedbackBinding = env.FEEDBACK ? [] : ['FEEDBACK service binding (role changes go over the public host)'];
-  return { secrets: secretGaps(EXPECTED_SECRETS, present), errors, other: [...drill, ...feedbackBinding], cloudflare_token: !!env.CF_API_TOKEN };
+  const off = offsiteConfig(env);
+  const offsite = off.ready ? [] : [`Offsite backup copy not set up (${off.missing.join(', ')}; README "Offsite copy")`];
+  return { secrets: secretGaps(EXPECTED_SECRETS, present), errors, other: [...drill, ...feedbackBinding, ...offsite], cloudflare_token: !!env.CF_API_TOKEN };
 }
 
 async function feedbackStats(env, weekAgo) {
