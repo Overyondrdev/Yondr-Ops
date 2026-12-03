@@ -27,6 +27,9 @@ export const GATE = [
   { id: 'gate:feedback-admin', site: 'Feedback admin', url: 'https://feedback.overyondrdev.com/admin', expect: 'login' },
   { id: 'gate:cards', site: 'Christmas cards', url: 'https://cards.overyondrdev.com/',
     expect: { redirect: /^(https:\/\/cards\.overyondrdev\.com)?\/auth(\b|\/|\?|$)/ } },
+  // Staging twin (fictional data; test sign-in only with STAGING on). Signed out it must still demand the Yondr sign-in.
+  { id: 'gate:staging-cards', site: 'Christmas cards (staging)', url: 'https://staging-cards.overyondrdev.com/',
+    expect: { redirect: /^(https:\/\/staging-cards\.overyondrdev\.com)?\/auth(\b|\/|\?|$)/ } },
   { id: 'gate:auth', site: 'Sign-in page', url: 'https://auth.overyondrdev.com/login', expect: { status: 200 }, public: true },
   { id: 'gate:feedback-widget', site: 'Feedback widget', url: 'https://feedback.overyondrdev.com/widget.js', expect: { status: 200 }, public: true },
   { id: 'gate:feedback-api', site: 'Feedback API', url: 'https://feedback.overyondrdev.com/api/me', expect: { status: 401 } },
@@ -60,9 +63,9 @@ export const BUILDS = { every: 5, workers: [
 // What should exist in the account (docs/OPERATIONS.md section 1). New or missing = warning.
 export const EXPECTED_INVENTORY = { every: 60,
   workers: ['overyondr-website-v1', 'overyondr-website-v2', 'yondr-feedback', 'yondr-auth', 'yondr-ad-portal', 'yondr-asset-library', 'yondr-christmas-cards',
-    'yondr-marketing-requests', 'yondr-marketing-requests-staging', 'yondr-ops'],
+    'yondr-marketing-requests', 'yondr-marketing-requests-staging', 'yondr-christmas-cards-staging', 'yondr-ops'],
   d1: ['yondr-feedback', 'yondr-ad-portal-db', 'yondr-asset-library', 'yondr-marketing-requests-db', 'yondr-christmas-cards', 'yondr-ops',
-    'yondr-ops-restore-drill', 'yondr-marketing-requests-staging'],
+    'yondr-ops-restore-drill', 'yondr-marketing-requests-staging', 'yondr-christmas-cards-staging'],
   kv: ['yondr-feedback-screenshots', 'yondr-directory'],
   r2: ['yondr-ad-portal-assets', 'yondr-asset-library', 'yondr-marketing-requests-files', 'yondr-brand-public', 'yondr-ops-backups',
     'yondr-marketing-requests-staging-files'],
@@ -151,6 +154,7 @@ export const WORKERS = [
   { worker: 'yondr-christmas-cards', label: 'Christmas cards', gates: ['gate:cards'] },
   { worker: 'yondr-marketing-requests', label: 'Marketing requests', gates: ['gate:requests'] },
   { worker: 'yondr-marketing-requests-staging', label: 'Marketing requests (staging)', gates: ['gate:staging-requests'] },
+  { worker: 'yondr-christmas-cards-staging', label: 'Christmas cards (staging)', gates: ['gate:staging-cards'] },
   { worker: 'yondr-ops', label: 'Yondr Ops', gates: [] },
 ];
 export const workerOf = (name) => WORKERS.find((w) => w.worker === name) || null;
@@ -173,6 +177,7 @@ export const EXPECTED_SECRETS = {
   'yondr-feedback': ['OPS_INGEST_TOKEN'],
   'yondr-christmas-cards': ['RESEND_API_KEY'],
   'yondr-marketing-requests-staging': ['STAGING_TEST_PRIVATE_JWK'],
+  'yondr-christmas-cards-staging': ['STAGING_TEST_PRIVATE_JWK', 'STAGING_OWNER_EMAILS'],
 };
 
 // Cloudflare Access seats (daily): any seat in use means someone signs in through Access instead of the Yondr sign-in.

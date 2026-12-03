@@ -95,7 +95,7 @@ Every 5 minutes (cron `*/5 * * * *`), as a signed-out visitor, without following
 | Check | Fine when | Otherwise |
 | --- | --- | --- |
 | `overyondrdev.com`, `www.`, `v1.`, `v2.`, `ads.`, `assets.`, `requests.`, `staging-requests.` (the Marketing Requests staging twin), `feedback./admin` | 302 to `https://auth.overyondrdev.com/login?…` | 200 = **site exposed** (critical); 5xx/timeout = **site down** (critical, after one retry); Access login = warning (costs seats); anything else = site down (high) |
-| `cards.` | redirect to its own `/auth` | same |
+| `cards.`, `staging-cards.` (the Christmas cards staging twin) | redirect to its own `/auth` | same |
 | `auth.overyondrdev.com/login` | 200 | site down |
 | `feedback./widget.js` | 200 | site down |
 | `feedback./api/me` | 401 | 200 = site exposed |
