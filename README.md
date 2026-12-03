@@ -301,7 +301,7 @@ last 180 days. Median = half were shorter; 90 % = nine in ten were shorter.
 | Ad Campaigns | Campaigns created, ads added and copy edits per week; ads waiting for review and the oldest; **time to first review**; ads by status |
 | Asset Library | Uploads (new files and versions) and downloads per week; assets awaiting approval and the oldest; **time to publish** (submitted → published); top asset types; most downloaded types |
 | Feedback | Items per week; by project and type (12 weeks); open by status; **time to first answer** (first change, comment or note by someone other than the author); time to done; items without an answer |
-| Christmas cards | Clients added per week; % verified / % needing a look. Hidden while the card is **retired** (cards Settings) |
+| Christmas cards | Clients added per week; % verified (or marked OK by an admin) / % needing a look (needs review or unverified). Hidden while the card is **retired** (cards Settings) |
 
 Each section starts with one plain sentence saying what the numbers mean (e.g. which stage requests wait longest in).
 A database that is missing or can't be read only blanks its own section.
