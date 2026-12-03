@@ -1018,7 +1018,7 @@ owner's say-so.
 **Layout check** (handbook 13: previews and text never overlap, no clipped text, no sideways scroll): with `npm run dev`
 running and some local data, `npm run check:layout` opens every view, the issue and auto-fix drawers and two dialogs
 at 375, 768, 1024, 1280 and 1440 px and lists any problem (exit 1). `-- --shots DIR` also saves 2x screenshots.
-`scripts/layout.mjs` is a copy of asset-library `e2e/layout.mjs` (it measures boxes, not pixels). It needs a Playwright
+`scripts/layout.mjs` is a byte-identical copy of the canonical overyondr-website-v1 `scripts/layout.mjs` (change it there first); it measures boxes, not pixels. It needs a Playwright
 installed globally (`npm i -g playwright && npx playwright install chromium`; Claude cloud sessions have one), not a
 dependency here; without one it says so and exits 0. Ops has no feedback widget, so the feedback-tab strip isn't checked.
 Big numbers (`.kpi .v`) shrink with their card; a status dot and its site name sit in `.site-name`.
