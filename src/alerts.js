@@ -18,7 +18,7 @@ export const EVENTS = {
   usage_limit: { label: 'Usage near the free limit', severity: 'warning', help: 'Daily usage of Workers, D1 or Workers AI passed 70 % (warning) or 90 % (high) of the free plan.' },
   backup_failed: { label: 'Backup failed', severity: 'high', help: 'A nightly database backup did not complete.' },
   offsite_backup_failed: { label: 'Offsite backup copy failed', severity: 'high', ownerForced: true, help: 'The weekly encrypted copy of the backups to the second Cloudflare account did not complete.' },
-  backup_ok_weekly_digest: { label: 'Weekly backup summary', severity: 'info', help: 'Every Monday: which backups ran last week.' },
+  backup_ok_weekly_digest: { label: 'Weekly digest (backups and ideas)', severity: 'info', ownerForced: true, ownerQuiet: true, help: 'Every Monday: which backups ran last week, and the ideas roll-up (themes per portal). Owners always get it (their quiet hours apply).' },
   autofix_started: { label: 'Auto-fix started', severity: 'info', help: 'An objective bug was handed to the auto-fix engine (a GitHub issue was opened for it).' },
   autofix_merged: { label: 'Auto-fix merged', severity: 'info', help: 'An automatic fix is live and verified: its deploy succeeded and the site stayed fine for 15 minutes.' },
   autofix_failed: { label: 'Auto-fix failed', severity: 'high', help: 'An automatic fix failed (checks failed or the engine gave up).' },

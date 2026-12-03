@@ -21,6 +21,8 @@ import { changeFeedbackAdmin, directory, reviewList, STALE_DAYS } from './people
 import { offsiteConfig, offsiteLine, offsiteStatus, runOffsite } from './offsite.js';
 import { maybeQuarterlyReview, nextReviewDate } from './review.js';
 import { publicStatus } from './status.js';
+import { approveTheme, listRollups, RUN_MIN_MS, runIdeasRollup } from './ideas.js';
+import { latestUsage, REFRESH_MIN_MS, snapshotUsage } from './usage.js';
 
 const audit = (db, actor, action, detail = {}) =>
   db.prepare('INSERT INTO audit (actor, action, detail, created_at) VALUES (?, ?, ?, ?)').bind(actor, action, JSON.stringify(detail), new Date().toISOString()).run();
@@ -357,6 +359,35 @@ export async function handleApi(request, env, ctx, route, user) {
   }
   if (m === 'POST' && (p = route.match(/^issues\/(\d+)\/comments$/))) {
     const r = await commentIssue(env, Number(p[1]), (await body(request)).body, me);
+    return json(r.body, r.status);
+  }
+
+  // Usage per portal (src/usage.js): the latest daily snapshot; owners can refresh it (rate-limited).
+  if (m === 'GET' && route === 'usage') return json(await latestUsage(env));
+  if (m === 'POST' && route === 'usage/refresh') {
+    if (!owner) return ownerOnly();
+    const last = await db.prepare('SELECT created_at FROM usage_snapshots ORDER BY created_at DESC LIMIT 1').first();
+    if (last && Date.now() - Date.parse(last.created_at) < REFRESH_MIN_MS) return json({ error: 'The numbers were refreshed less than 10 minutes ago.' }, 429);
+    const usage = await snapshotUsage(env, { trigger: 'refresh', by: me });
+    await audit(db, me, 'usage.refresh');
+    return json({ usage, trigger: 'refresh', refreshed_at: usage.generated_at });
+  }
+
+  // Weekly ideas roll-up (src/ideas.js)
+  if (m === 'GET' && route === 'ideas') return json({ rollups: await listRollups(db), owner });
+  if (m === 'POST' && route === 'ideas/run') {
+    if (!owner) return ownerOnly();
+    const last = await db.prepare('SELECT created_at FROM idea_rollups ORDER BY id DESC LIMIT 1').first();
+    if (last && Date.now() - Date.parse(last.created_at) < RUN_MIN_MS) return json({ error: 'A roll-up was made less than 10 minutes ago.' }, 429);
+    const id = await runIdeasRollup(env, { trigger: 'manual', by: me });
+    if (id == null) return json({ error: 'The feedback database is not connected.' }, 503);
+    await audit(db, me, 'ideas.run', { rollup: id });
+    return json({ ok: true, rollup_id: id }, 201);
+  }
+  if (m === 'POST' && (p = route.match(/^ideas\/themes\/(\d+)\/approve$/))) {
+    if (!owner) return ownerOnly();
+    const r = await approveTheme(env, Number(p[1]), me);
+    if (r.status === 201) await audit(db, me, 'idea.approve', { theme: Number(p[1]), issue: r.body.issue.id });
     return json(r.body, r.status);
   }
 

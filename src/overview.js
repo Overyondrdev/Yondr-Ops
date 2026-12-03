@@ -15,6 +15,7 @@ import { errorTotals } from './errors.js';
 import { issueCounts } from './issues.js';
 import { keysReport } from './keys.js';
 import { loadBudget } from './budget.js';
+import { ideasOverview } from './ideas.js';
 import { readOnly } from './readonly.js';
 import { offsiteConfig, offsiteLine, offsiteStatus } from './offsite.js';
 import { nextReviewDate } from './review.js';
@@ -41,7 +42,7 @@ export async function overview(env, { nowMs = Date.now() } = {}) {
   const since24 = new Date(nowMs - DAY).toISOString();
   const weekAgo = new Date(nowMs - 7 * DAY).toISOString();
 
-  const [states, errors24, incidents, issues, autofix, backups, alerts, setup, feedback, keys, clientErrors, directory] = await Promise.all([
+  const [states, errors24, incidents, issues, autofix, backups, alerts, setup, feedback, keys, clientErrors, directory, ideas] = await Promise.all([
     db.prepare('SELECT check_id, status, severity, title, since FROM check_state').all().then((r) => new Map(r.results.map((s) => [s.check_id, s]))),
     errorTotals(db, since24),
     part(async () => {
@@ -72,6 +73,7 @@ export async function overview(env, { nowMs = Date.now() } = {}) {
     }),
     part(async () => (await db.prepare('SELECT project, SUM(count) AS n FROM client_errors WHERE received_at >= ? GROUP BY project ORDER BY n DESC').bind(since24).all()).results),
     part(() => directorySummary(env, nowMs)),
+    part(() => ideasOverview(db)),
   ]);
 
   const siteList = await Promise.all(WORKERS.map(async (w) => {
@@ -96,7 +98,7 @@ export async function overview(env, { nowMs = Date.now() } = {}) {
   }));
   const seats = states.get('cf:access-seats');
   return {
-    sites: siteList, incidents, issues, autofix, backups, alerts, setup, feedback, keys, client_errors: clientErrors, directory,
+    sites: siteList, incidents, issues, autofix, backups, alerts, setup, feedback, keys, client_errors: clientErrors, directory, ideas,
     access: { next_review: nextReviewDate(nowMs), seats: seats ? { status: seats.status, title: seats.title } : null },
     cloudflare_token: !!env.CF_API_TOKEN, generated_at: new Date(nowMs).toISOString(),
   };
