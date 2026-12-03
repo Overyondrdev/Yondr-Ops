@@ -109,7 +109,7 @@ test('overview: one call with sites, incidents, issues, auto-fix, backups, setup
   const r = await call('/api/overview');
   assert.equal(r.status, 200);
   const d = r.data;
-  assert.equal(d.sites.length, 13); // one per Worker in WORKERS (incl. the Marketing Requests, Christmas cards, Ad library and Asset Library staging twins)
+  assert.equal(d.sites.length, 14); // one per Worker in WORKERS (incl. the Marketing Requests, Christmas cards, Ad library, Asset Library and Feedback staging twins)
   assert.equal(d.feedback.critical_open, 1);
   assert.equal(d.feedback.new_total, 2);
   assert.ok(d.setup.secrets.find((s) => s.worker === 'yondr-ops').missing.includes('CF_API_TOKEN'));
