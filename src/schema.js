@@ -335,6 +335,41 @@ export const SCHEMA = [
     email TEXT PRIMARY KEY,
     last_seen_at TEXT NOT NULL
   )`,
+  // Usage page (src/usage.js): one snapshot per day of counts and durations computed read-only from the other tools'
+  // databases (JSON; no names, emails, titles or client data). A refresh the same day replaces that day's numbers.
+  `CREATE TABLE IF NOT EXISTS usage_snapshots (
+    day TEXT PRIMARY KEY,             -- YYYY-MM-DD (UTC)
+    data TEXT NOT NULL,
+    trigger TEXT NOT NULL,            -- daily | refresh | first view
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  // Weekly ideas roll-up (src/ideas.js): one row per run, its themes in idea_themes. History is kept.
+  `CREATE TABLE IF NOT EXISTS idea_rollups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    period_start TEXT NOT NULL,
+    period_end TEXT NOT NULL,
+    item_count INTEGER NOT NULL,
+    projects TEXT NOT NULL DEFAULT '[]', -- JSON [{ project, label, count, ai, note }]
+    trigger TEXT NOT NULL,            -- weekly | manual
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS idea_themes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    rollup_id INTEGER NOT NULL,
+    project TEXT NOT NULL,
+    title TEXT NOT NULL,
+    item_count INTEGER NOT NULL,
+    item_ids TEXT NOT NULL DEFAULT '[]', -- feedback item numbers (JSON)
+    suggestion TEXT,
+    effort TEXT,                      -- S | M | L
+    created_at TEXT NOT NULL,
+    approved_by TEXT,                 -- owner who chose "Approve — build it"
+    approved_at TEXT,
+    issue_id INTEGER                  -- the Ops issue opened for it
+  )`,
+  `CREATE INDEX IF NOT EXISTS idea_themes_rollup ON idea_themes(rollup_id)`,
 ];
 
 // Columns added after the first release: [table, column, type]. All nullable.

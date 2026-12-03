@@ -54,7 +54,9 @@ Platform rules (sign-in, hosts, deploy lessons) live in `Overyondrdev/overyondr-
 | `src/drill.js` | Monthly restore drill into the scratch database `DRILL_DB` (the only place anything is dropped) |
 | `src/keys.js` | Key-expiry calendar and `key_expiring` alerts (never key values) |
 | `src/people.js`, `src/review.js` | Directory and roles across tools, feedback/ops role changes via the feedback tool; quarterly access review |
-| `src/daily.js` | The daily jobs on the backup cron (drill, keys, access review, retention) |
+| `src/daily.js` | The daily jobs on the backup cron (ideas roll-up on Mondays, drill, keys, access review, usage snapshot, retention) |
+| `src/usage.js` | **Usage** page: counts and durations per portal, read-only from each tool's database, one snapshot a day (`usage_snapshots`) |
+| `src/ideas.js` | Weekly **ideas** roll-up (Workers AI themes per portal, `idea_rollups` / `idea_themes`), Approve — build it → issue |
 | `src/api.js` | Dashboard API (admins) |
 | `src/index.js` | Routing, sign-in gate, static files, cron dispatch |
 | `src/auth.js` | Who is signed in (Yondr session; `DEV_EMAIL` locally) and their role (feedback tool's `admins` table) |
@@ -153,7 +155,7 @@ With the `CF_API_TOKEN` secret (without it these show "not checked" and never al
 | `usage_limit` | warning / high | Daily usage ≥ 70 % / 90 % of the free plan | opt-in |
 | `backup_failed` | high | A nightly backup failed | new people |
 | `offsite_backup_failed` | high | The weekly encrypted offsite copy (Sundays) failed for one or more databases, or its retention failed | **Owners always** (can't be switched off) |
-| `backup_ok_weekly_digest` | info | Mondays: last week's backups, the last restore drill and the **offsite copy** line | opt-in |
+| `backup_ok_weekly_digest` | info | Mondays: the **weekly digest**: last week's backups, the last restore drill, the **offsite copy** line and the **ideas roll-up** (themes per portal with the suggested change and effort; title gets "· N new ideas") | **Owners always** (can't be switched off; their quiet hours hold it back) + opt-in |
 | `autofix_started` | info | The engine started on a feedback item | opt-in |
 | `autofix_merged` | info | An automatic fix is live and verified (says what was checked) | opt-in |
 | `autofix_failed` | high | Checks failed or the engine gave up | new people |
@@ -248,6 +250,8 @@ hidden behind it.
 | --- | --- | --- |
 | **Overview** (`#overview`) | Every site (status, last deploy and its result, error rate 24 h), open incidents, open issues by priority, auto-fix (on/off, spend and forecast, and a banner "N fix(es) waiting for your approval"), backups (last good one per database, last drill), alerts sent in 24 h, setup gaps (missing secrets of yondr-ops, yondr-feedback, yondr-christmas-cards: names only, via `GET …/workers/scripts/<name>/settings`), feedback (new this week per project, critical open; read-only from `FEEDBACK_DB`), keys expiring, next access review, Access seats, people directory ("103 people, updated 2 h ago", or the problem), browser errors. Each card links to its page. Cloudflare answers are cached 5 minutes in `cf_cache`; refreshes every minute | admins |
 | **Issues** (`#issues`, `#issues/<id>`) | The tracker (below) | admins |
+| **Usage** (`#usage`) | Where processes slow down, per portal (below, "Usage"). Counts and durations only | admins; *Refresh now* owners |
+| **Ideas** (`#ideas`) | The weekly ideas roll-up and its history (below, "Ideas"); the Overview has an **Ideas** card (and a **Usage** card) | admins; *Approve — build it* and *Run now* owners |
 | **Status** (`/status`, `#status`) | Sites up/down, uptime 7 / 30 days (from `check_history`), incidents of the last 7 days in plain words, last checked. Refreshes every minute (pause button); no technical detail | **all staff** |
 | **Sites & checks** (`#checks`) | Every check with details, mutes, *Run checks now*; link to **Incidents** (`#incidents`) | admins |
 | **Errors** (`#errors`) | Server errors per Worker (1 h, 24 h, per hour) and browser errors per project with recent examples | admins |
@@ -265,7 +269,7 @@ One place for everything that needs a person (`issues` + the append-only timelin
   breaks again while its issue is open adds to the same issue. When the incident resolves, the issue is set to
   **resolved** with "auto-resolved: incident resolved" (unless people already closed it; they can reopen it). An auto-fix
   that **fails** or is **reverted** opens one (`autofix`), a **deploy regression** opens one (`deploy`), and the
-  **quarterly access review** opens one (`security`).
+  **quarterly access review** opens one (`security`). An owner approving an idea theme opens one (`idea`, below).
 - **By hand** (admins): title, description, priority (low/normal/high/critical), assignee (anyone in the directory),
   due date, site. **From feedback item**: give its number; ops copies only the title and text (redacted again), project
   and priority, and links it (`feedback:<id>`), once per open issue.
@@ -277,6 +281,61 @@ One place for everything that needs a person (`issues` + the append-only timelin
 API (admins, CSRF header on changes): `GET /api/issues?status=active|open|…&priority=&assignee=&source=&site=&q=`,
 `POST /api/issues`, `GET|PATCH /api/issues/<id>`, `POST /api/issues/<id>/comments { body }`,
 `POST /api/issues/from-feedback { feedback_id }`.
+
+## Usage
+
+Where processes slow down in each portal. Computed **read-only** from each tool's database (`readOnly()`: SELECT only)
+by `src/usage.js`, once a day on the backup cron (after the backups) and kept as **one snapshot per day** in
+`usage_snapshots` (`day`, `data` JSON, `trigger` daily | refresh | first view, `created_by`, `created_at`; a refresh the
+same day replaces that day's row). The page always shows the latest snapshot; the first visit computes one if there is
+none. Owners can **Refresh now** (at most every 10 minutes, audited `usage.refresh`).
+
+**Privacy:** counts and durations only. Nothing that names a person, client, request, file or feedback text is
+selected into the result (feedback emails are only compared inside SQL to tell an answer from the author's own edit).
+Weekly charts cover the last 12 weeks (Monday to Sunday, UTC; the running week is drawn lighter); durations use the
+last 180 days. Median = half were shorter; 90 % = nine in ten were shorter.
+
+| Portal | Shown |
+| --- | --- |
+| Marketing Requests | Requests submitted per week; open by status; **time in each stage** (median, 90 %, waiting now, oldest waiting; from the status history `events`: a stay starts when a request moves into a status and ends at its next status change); per request type: submitted in 12 weeks, open now, median submitted → delivered |
+| Ad Campaigns | Campaigns created, ads added and copy edits per week; ads waiting for review and the oldest; **time to first review**; ads by status |
+| Asset Library | Uploads (new files and versions) and downloads per week; assets awaiting approval and the oldest; **time to publish** (submitted → published); top asset types; most downloaded types |
+| Feedback | Items per week; by project and type (12 weeks); open by status; **time to first answer** (first change, comment or note by someone other than the author); time to done; items without an answer |
+| Christmas cards | Clients added per week; % verified / % needing a look. Hidden while the card is **retired** (cards Settings) |
+
+Each section starts with one plain sentence saying what the numbers mean (e.g. which stage requests wait longest in).
+A database that is missing or can't be read only blanks its own section.
+
+API (admins): `GET /api/usage` → `{ usage, trigger, refreshed_at }`; owners: `POST /api/usage/refresh` (CSRF header;
+429 within 10 minutes of the last snapshot).
+
+## Ideas
+
+Every **Monday**, on the daily job and **before the backups** (so the weekly digest can include it), `src/ideas.js`
+collects the feedback items of type `idea` from the last 7 days (`FEEDBACK_DB`, read-only; the Marketing Requests
+widget's "Idea or improvement" is the same type), groups them by project, and asks Workers AI (the model
+`src/classify.js` uses) for up to 5 **themes** per portal: a short title, which items, a **one-line suggested change**
+and rough **effort** (S an hour or two, M a day or two, L a week or more). Items the model leaves out go into "Other
+ideas". Without AI, or if its answer can't be read, ideas are grouped by page instead (the page says so). Once a day
+at most (`_last_ideas_rollup`), so a retried cron doesn't run it twice.
+
+**No personal data:** the model only sees the idea text (title + message, clipped), the project and the page path.
+Emails, phone numbers, tokens and addresses are removed (`redact()`), and the names of people in the Yondr directory
+(read-only KV) are replaced with `[name]`; the model's answer is scrubbed the same way. No author or assignee is read.
+
+Kept with history in `idea_rollups` (period, item count, per-project counts and AI notes, `trigger` weekly | manual)
+and `idea_themes` (project, title, item numbers, suggestion, effort, and once approved `approved_by`, `approved_at`,
+`issue_id`). The **Ideas** page shows the latest roll-up per portal (themes, links to the feedback items) and earlier
+weeks; the Overview has an Ideas card; Monday's weekly digest (`backup_ok_weekly_digest`, which owners always get)
+lists every theme.
+
+**Approve — build it** (owners, confirmed, audited `idea.approve`, CSRF): opens an Ops issue "Idea: <theme>" (source
+`idea`, `source_ref idea-theme:<id>`, priority normal, site = project) with the suggestion, effort and links to the
+feedback items, for the hub to pick up. Once per theme (409 after). **Run now** (owners, at most every 10 minutes,
+audited `ideas.run`) makes a roll-up of the last 7 days without sending an email.
+
+API: `GET /api/ideas` (admins) → `{ rollups: [{ …, projects, themes }] }` (latest 12); owners: `POST /api/ideas/run`,
+`POST /api/ideas/themes/<id>/approve`.
 
 ## Errors
 
@@ -377,7 +436,7 @@ Still **3 cron triggers** (Workers Free: 5 per account):
 | --- | --- |
 | `*/5 * * * *` | Monitoring: gate checks, Cloudflare checks (builds, Access, inventory, usage, **server errors**, **Access seats** daily), state machine, incidents → issues, uptime history, daily digest |
 | `2-59/5 * * * *` | Auto-fix queue, watch and verification, spend checks, **deploy watch** |
-| `17 3 * * *` | Backups, then (`src/daily.js`) the **offsite copy** on Sundays, the **restore drill** on the 1st, **key expiry**, the **quarterly access review**, retention of `check_history` (35 days) and error stats (8 days) |
+| `17 3 * * *` | On Mondays first the **ideas roll-up**; backups (Mondays: the weekly digest), then (`src/daily.js`) the **offsite copy** on Sundays, the **restore drill** on the 1st, **key expiry**, the **quarterly access review**, the **usage snapshot**, retention of `check_history` (35 days) and error stats (8 days) |
 
 ## APIs for other systems
 

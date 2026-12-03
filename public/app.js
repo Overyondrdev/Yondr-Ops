@@ -3,11 +3,11 @@
   'use strict';
   var app = document.getElementById('app');
   // Left navigation (admins). 'incidents' is reachable from Overview and Sites & checks (and alert links).
-  var VIEWS = [['overview', 'Overview'], ['issues', 'Issues'], ['status', 'Status'], ['checks', 'Sites & checks'], ['errors', 'Errors'], ['deploys', 'Deploys'],
+  var VIEWS = [['overview', 'Overview'], ['issues', 'Issues'], ['usage', 'Usage'], ['ideas', 'Ideas'], ['status', 'Status'], ['checks', 'Sites & checks'], ['errors', 'Errors'], ['deploys', 'Deploys'],
     ['autofix', 'Auto-fixes'], ['backups', 'Backups'], ['people', 'People & permissions'], ['keys', 'Keys'], ['alerts', 'Alerts'], ['settings', 'Settings'], ['audit', 'Audit log']];
   var PRIO = { low: 'Low', normal: 'Normal', high: 'High', critical: 'Critical' };
   var ISSUE_ST = { open: 'Open', in_progress: 'In progress', blocked: 'Blocked', resolved: 'Resolved', wont_fix: 'Won\'t fix' };
-  var SOURCES = { manual: 'Manual', incident: 'Incident', feedback: 'Feedback', autofix: 'Auto-fix', deploy: 'Deploy', security: 'Security' };
+  var SOURCES = { manual: 'Manual', incident: 'Incident', feedback: 'Feedback', autofix: 'Auto-fix', deploy: 'Deploy', security: 'Security', idea: 'Idea' };
   var SEV = { info: 'Info', warning: 'Warning', high: 'High', critical: 'Critical' };
   var AF_STATUS = { queued: 'Queued', triaged: 'Triaged', fixing: 'Fixing', pr_open: 'PR open', awaiting_approval: 'Waiting for approval', approved: 'Approved',
     checks_failed: 'Checks failed', merged: 'Merged', deployed: 'Deployed', verified: 'Verified', failed: 'Failed', reverted: 'Reverted', rejected: 'Not a bug',
@@ -685,11 +685,15 @@
       h('dt', { text: 'People directory' }), h('dd', {}, [directoryLine(d.directory)])])];
     var ce = d.client_errors.error ? [h('p', { text: d.client_errors.error })] : d.client_errors.length ? [h('ul', { class: 'plain' }, d.client_errors.map(function (c) { return h('li', { text: c.project + ': ' + c.n + ' errors' }); }))] : [h('p', { class: 'ok-text', text: 'None reported in the last 24 hours.' })];
     var alerts = [h('p', {}, [h('b', { class: 'big', text: String(d.alerts.sent_24h || 0) }), ' sent in 24 hours', d.alerts.failed_24h ? h('span', { class: 'warn-text', text: ' · ' + d.alerts.failed_24h + ' failed' }) : null])];
+    var il = d.ideas && !d.ideas.error ? d.ideas.latest : null;
+    var ideas = d.ideas && d.ideas.error ? [h('p', { text: d.ideas.error })] : !il ? [h('p', { class: 'muted', text: 'No roll-up yet (Mondays).' })] : [
+      h('p', {}, [h('b', { class: 'big', text: String(il.item_count) }), ' idea' + (il.item_count === 1 ? '' : 's') + ' last week · ' + il.themes + ' theme' + (il.themes === 1 ? '' : 's') + (il.approved ? ' · ' + il.approved + ' approved' : '')]),
+      il.projects.length ? h('ul', { class: 'plain small' }, il.projects.map(function (p) { return h('li', { text: p.label + ': ' + p.count }); })) : null];
     parts.push(h('div', { class: 'grid cards' }, [sites,
       card('Open incidents', ['#incidents', 'Incidents'], inc), card('Open issues', ['#issues', 'Issues'], iss), card('Auto-fix', ['#autofix', 'Auto-fixes'], af),
       card('Backups & drills', ['#backups', 'Backups'], bk, 'wide'), card('Setup gaps', ['#settings', 'Settings'], gaps), card('Feedback', null, fb),
       card('Keys expiring', ['#keys', 'Keys'], keys), card('Access', ['#people/review', 'Access review'], access), card('Browser errors', ['#errors', 'Errors'], ce),
-      card('Alerts', ['#alerts', 'Alerts'], alerts)]));
+      card('Alerts', ['#alerts', 'Alerts'], alerts), card('Ideas', ['#ideas', 'Ideas'], ideas), card('Usage', ['#usage', 'Usage'], [h('p', { text: 'Where work waits in each portal: time in each stage, reviews pending, weekly activity.' })])]));
     parts.push(h('p', { class: 'small muted', text: 'Generated ' + when(d.generated_at) + '. Cloudflare answers are cached for 5 minutes.' }));
     return h('div', {}, parts);
   }
@@ -993,6 +997,160 @@
       rows.length ? table(['When', 'Who', 'What', 'Details'], rows) : empty('Nothing logged yet.')]);
   }
 
+  // ------------------------------------------------------------- Usage (src/usage.js; counts and durations only)
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs) { var e = document.createElementNS(SVGNS, tag); Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); }); return e; }
+  function shortDay(d) { return new Date(d + 'T00:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }); }
+  function hrs(x) { if (x == null) return '—'; if (x < 1) return Math.max(1, Math.round(x * 60)) + ' min'; if (x < 48) return (Math.round(x * 10) / 10) + ' h'; return (Math.round(x / 2.4) / 10) + ' days'; }
+  // Weekly bars (last 12 weeks; the newest week is still running, so it is drawn lighter). SVG attributes only (CSP).
+  function weekBars(series, label) {
+    var W = 24, H = 96, top = 14, base = H - 18;
+    var max = Math.max.apply(null, [1].concat(series.map(function (x) { return x.n; })));
+    var svg = svgEl('svg', { viewBox: '0 0 ' + (series.length * W) + ' ' + H, class: 'wchart', role: 'img',
+      'aria-label': label + ', weeks starting ' + shortDay(series[0].week) + ' to ' + shortDay(series[series.length - 1].week) + ': ' + series.map(function (x) { return x.n; }).join(', ') + ' (the last week is still running)' });
+    svg.appendChild(svgEl('line', { x1: 0, x2: series.length * W, y1: base + 0.5, y2: base + 0.5, class: 'axis' }));
+    series.forEach(function (x, i) {
+      var hgt = x.n ? Math.max(2, Math.round((x.n / max) * (base - top))) : 0;
+      if (hgt) svg.appendChild(svgEl('rect', { x: i * W + 4, y: base - hgt, width: W - 8, height: hgt, rx: 3, class: i === series.length - 1 ? 'b now' : 'b' }));
+      if (x.n) { var t = svgEl('text', { x: i * W + W / 2, y: base - hgt - 4, class: 'v' }); t.textContent = String(x.n); svg.appendChild(t); }
+      if (i % 3 === 0 || i === series.length - 1) { var l = svgEl('text', { x: i * W + W / 2, y: H - 4, class: 'l' }); l.textContent = shortDay(x.week); svg.appendChild(l); }
+    });
+    return h('figure', { class: 'chart' }, [svg, h('figcaption', { class: 'small muted', text: label + ' · ' + series.reduce(function (s, x) { return s + x.n; }, 0) + ' in 12 weeks' })]);
+  }
+  // A horizontal bar inside a table cell: median (dark) and 90th percentile (light), scaled to the largest value.
+  function spreadBar(med, p90, max, label) {
+    var svg = svgEl('svg', { viewBox: '0 0 120 12', class: 'hbar', role: 'img', 'aria-label': label });
+    svg.appendChild(svgEl('rect', { x: 0, y: 0, width: 120, height: 12, rx: 6, class: 'track' }));
+    if (p90 != null && max) svg.appendChild(svgEl('rect', { x: 0, y: 0, width: Math.max(4, Math.round((p90 / max) * 120)), height: 12, rx: 6, class: 'p90' }));
+    if (med != null && max) svg.appendChild(svgEl('rect', { x: 0, y: 0, width: Math.max(4, Math.round((med / max) * 120)), height: 12, rx: 6, class: 'med' }));
+    return svg;
+  }
+  function countBar(n, max, label) {
+    var svg = svgEl('svg', { viewBox: '0 0 120 12', class: 'hbar', role: 'img', 'aria-label': label });
+    svg.appendChild(svgEl('rect', { x: 0, y: 0, width: 120, height: 12, rx: 6, class: 'track' }));
+    if (n) svg.appendChild(svgEl('rect', { x: 0, y: 0, width: Math.max(4, Math.round((n / Math.max(1, max)) * 120)), height: 12, rx: 6, class: 'med' }));
+    return svg;
+  }
+  function countRows(list, key, labelFn) {
+    var max = Math.max.apply(null, [1].concat(list.map(function (x) { return x.n; })));
+    return list.map(function (x) { var l = labelFn ? labelFn(x[key]) : x[key]; return h('tr', {}, [h('th', { scope: 'row', text: l }), h('td', { class: 'num', text: String(x.n) }), h('td', { class: 'barcell' }, [countBar(x.n, max, l + ': ' + x.n)])]); });
+  }
+  function stat(v, k) { return h('div', { class: 'stat' }, [h('b', { text: String(v) }), h('span', { text: k })]); }
+  function lead(text) { return h('p', { class: 'lead', text: text }); }
+  function usageCard(title, link, d, body) {
+    if (!d) return card(title, link, [h('p', { class: 'muted', text: 'No numbers yet.' })], 'usage');
+    if (d.error) return card(title, link, [h('p', { class: 'warn-text', text: d.error })], 'usage');
+    return card(title, link, body(d), 'usage');
+  }
+  var FB_STATUS = { new: 'New', reviewing: 'Reviewing', agreed: 'Agreed', planned: 'Planned' };
+  var FB_PROJECT = { portal: 'Dev Portal', v1: 'Website V1', v2: 'Website V2', ads: 'Ad Campaigns', requests: 'Marketing Requests', assets: 'Asset Library', cards: 'Christmas cards', feedback: 'Feedback tool', ops: 'Yondr Ops' };
+  function fbProject(p) { return FB_PROJECT[p] || p; }
+  function cap(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' '); }
+  function viewUsage(d) {
+    var u = d.usage;
+    var refresh = isOwner() ? btn('Refresh now', function (e) { e.target.disabled = true; api('usage/refresh', { method: 'POST' }).then(function () { toast('Numbers refreshed'); load(); }).catch(function (er) { e.target.disabled = false; fail(er); }); }) : null;
+    var parts = [head('Usage', 'How each portal is used and where work waits. Counts and durations only: no names, emails, titles or client data.', refresh ? [refresh] : null)];
+    parts.push(h('p', { class: 'small muted', text: 'Numbers from ' + when(d.refreshed_at) + ' (' + ago(d.refreshed_at) + '). Updated every night at 03:17 UTC' + (isOwner() ? ' or with Refresh now.' : '; owners can refresh them.') + ' Durations use the last ' + (u.duration_window_days || 180) + ' days.' }));
+
+    var req = usageCard('Marketing Requests', null, u.requests, function (r) {
+      var stages = r.stages.filter(function (s) { return s.n || s.waiting_now; });
+      var slow = stages.filter(function (s) { return s.median_h != null; }).sort(function (a, b) { return b.median_h - a.median_h; })[0];
+      var oldest = stages.filter(function (s) { return s.oldest_waiting_h != null; }).sort(function (a, b) { return b.oldest_waiting_h - a.oldest_waiting_h; })[0];
+      var open = r.open_by_status.reduce(function (s, x) { return s + x.n; }, 0);
+      var max = Math.max.apply(null, [1].concat(stages.map(function (s) { return s.p90_h || 0; })));
+      return [lead((slow ? 'Requests wait longest in “' + slow.label + '” (half take more than ' + hrs(slow.median_h) + ').' : 'Not enough history yet to say which stage is slowest.') +
+          (oldest ? ' The longest wait right now is ' + hrs(oldest.oldest_waiting_h) + ' in “' + oldest.label + '”.' : '')),
+        h('div', { class: 'stats' }, [stat(open, 'Open requests'), stat(r.submitted_per_week.reduce(function (s, x) { return s + x.n; }, 0), 'Submitted in 12 weeks')]),
+        weekBars(r.submitted_per_week, 'Requests submitted per week'),
+        h('h3', { text: 'Time in each stage' }),
+        stages.length ? table(['Stage', 'Median', '90 %', '', 'Waiting now', 'Oldest waiting'], stages.map(function (s) {
+          return h('tr', {}, [h('th', { scope: 'row', text: s.label }), h('td', { class: 'num', text: hrs(s.median_h) }), h('td', { class: 'num', text: hrs(s.p90_h) }),
+            h('td', { class: 'barcell' }, [spreadBar(s.median_h, s.p90_h, max, s.label + ': median ' + hrs(s.median_h) + ', 90 % within ' + hrs(s.p90_h))]),
+            h('td', { class: 'num', text: String(s.waiting_now) }), h('td', { class: 'num', text: hrs(s.oldest_waiting_h) })]);
+        }), 'usage-table') : h('p', { class: 'muted', text: 'No status changes yet.' }),
+        h('p', { class: 'small muted', text: 'Median: half of the stays were shorter. 90 %: nine in ten were shorter. Dark bar = median, light bar = 90 %.' }),
+        h('h3', { text: 'By request type' }),
+        r.by_type.length ? table(['Type', 'Submitted (12 weeks)', 'Open now', 'Median submitted → delivered'], r.by_type.map(function (t) {
+          return h('tr', {}, [h('th', { scope: 'row', text: t.label }), h('td', { class: 'num', text: String(t.submitted_12w) }), h('td', { class: 'num', text: String(t.open) }), h('td', { class: 'num', text: t.cycle.n ? hrs(t.cycle.median_h) + ' (' + t.cycle.n + ')' : '—' })]);
+        }), 'usage-table') : h('p', { class: 'muted', text: 'No requests submitted yet.' })];
+    });
+
+    var ads = usageCard('Ad Campaigns', null, u.ads, function (a) {
+      return [lead(a.time_to_review.n ? 'New ads get their first review after a median of ' + hrs(a.time_to_review.median_h) + ' (90 % within ' + hrs(a.time_to_review.p90_h) + ').' + (a.reviews_pending ? ' ' + a.reviews_pending + ' waiting now, the oldest for ' + hrs(a.oldest_pending_h) + '.' : ' Nothing is waiting for review.')
+          : a.reviews_pending ? a.reviews_pending + ' ad' + (a.reviews_pending === 1 ? '' : 's') + ' waiting for a first review, the oldest for ' + hrs(a.oldest_pending_h) + '.' : 'No ads are waiting for review.'),
+        h('div', { class: 'stats' }, [stat(a.reviews_pending, 'Waiting for review'), stat(hrs(a.time_to_review.median_h), 'Median time to review')]),
+        h('div', { class: 'charts' }, [weekBars(a.campaigns_per_week, 'Campaigns created per week'), weekBars(a.ads_per_week, 'Ads added per week'), weekBars(a.copy_edits_per_week, 'Copy edits per week')]),
+        a.ads_by_status.length ? table(['Ads by status', 'Ads', ''], countRows(a.ads_by_status, 'status', cap), 'usage-table') : null];
+    });
+
+    var assets = usageCard('Asset Library', null, u.assets, function (a) {
+      return [lead((a.time_to_publish.n ? 'Assets go live a median of ' + hrs(a.time_to_publish.median_h) + ' after they are submitted.' : 'No assets published in the last months to time.') +
+          (a.awaiting_approval ? ' ' + a.awaiting_approval + ' waiting for approval, the oldest for ' + hrs(a.oldest_awaiting_h) + '.' : ' Nothing is waiting for approval.')),
+        h('div', { class: 'stats' }, [stat(a.awaiting_approval, 'Awaiting approval'), stat(hrs(a.time_to_publish.median_h), 'Median time to publish'),
+          stat(a.downloads_per_week.reduce(function (s, x) { return s + x.n; }, 0), 'Downloads in 12 weeks')]),
+        h('div', { class: 'charts' }, [weekBars(a.uploads_per_week, 'Uploads (new files and versions) per week'), weekBars(a.downloads_per_week, 'Downloads per week')]),
+        h('div', { class: 'grid two-even' }, [a.top_types.length ? table(['Asset type', 'Assets', ''], countRows(a.top_types, 'type'), 'usage-table') : null,
+          a.top_download_types.length ? table(['Most downloaded types', 'Downloads', ''], countRows(a.top_download_types, 'type'), 'usage-table') : null])];
+    });
+
+    var fb = usageCard('Feedback', ['https://feedback.overyondrdev.com/admin', 'Feedback admin'], u.feedback, function (f) {
+      var open = f.open_by_status.reduce(function (s, x) { return s + x.n; }, 0);
+      return [lead((f.time_to_first_response.n ? 'Half of the feedback gets a first answer within ' + hrs(f.time_to_first_response.median_h) + '.' : 'No feedback has had an answer yet.') +
+          (f.unanswered ? ' ' + f.unanswered + ' item' + (f.unanswered === 1 ? ' has' : 's have') + ' no answer yet.' : '') + (f.time_to_done.n ? ' Done items took a median of ' + hrs(f.time_to_done.median_h) + '.' : '')),
+        h('div', { class: 'stats' }, [stat(open, 'Open items'), stat(hrs(f.time_to_first_response.median_h), 'Median to first answer'), stat(hrs(f.time_to_done.median_h), 'Median to done')]),
+        weekBars(f.items_per_week, 'Feedback items per week'),
+        h('div', { class: 'grid two-even' }, [
+          f.by_project_12w.length ? table(['Project (12 weeks)', 'Items', ''], countRows(f.by_project_12w, 'project', fbProject), 'usage-table') : null,
+          f.by_type_12w.length ? table(['Type (12 weeks)', 'Items', ''], countRows(f.by_type_12w, 'type', cap), 'usage-table') : null]),
+        f.open_by_status.length ? table(['Open by status', 'Items', ''], countRows(f.open_by_status, 'status', function (s) { return FB_STATUS[s] || cap(s); }), 'usage-table') : null];
+    });
+
+    var cards = u.cards && u.cards.hidden ? null : usageCard('Christmas cards', null, u.cards, function (c) {
+      return [lead(c.total ? c.verified_pct + ' % of addresses are verified; ' + c.needs_look_pct + ' % need a look before the cards go out.' : 'No clients added yet this season.'),
+        h('div', { class: 'stats' }, [stat(c.total, 'Clients'), stat(pct(c.verified_pct), 'Verified'), stat(pct(c.needs_look_pct), 'Need a look')]),
+        weekBars(c.added_per_week, 'Clients added per week')];
+    });
+    parts.push(h('div', { class: 'grid usage-grid' }, [req, ads, assets, fb, cards]));
+    if (u.cards && u.cards.hidden) parts.push(h('p', { class: 'small muted', text: 'Christmas cards: hidden. ' + u.cards.reason }));
+    return h('div', {}, parts);
+  }
+
+  // ------------------------------------------------------------- Ideas (src/ideas.js)
+  function viewIdeas(d) {
+    var run = isOwner() ? btn('Run now', function (e) { e.target.disabled = true; api('ideas/run', { method: 'POST' }).then(function () { toast('Roll-up made'); load(); }).catch(function (er) { e.target.disabled = false; fail(er); }); }) : null;
+    var parts = [head('Ideas', 'Every Monday, ideas sent through the feedback tool in the last 7 days, grouped into themes per portal by Workers AI. Owners can approve a theme to open an issue for it.', run ? [run] : null)];
+    var r = d.rollups[0];
+    if (!r) { parts.push(empty('No roll-up yet. The first one is made next Monday at 03:17 UTC' + (isOwner() ? ', or use Run now.' : '.'))); return h('div', {}, parts); }
+    parts.push(h('p', { class: 'small muted', text: 'Ideas sent ' + when(r.period_start) + ' – ' + when(r.period_end) + ' · ' + r.item_count + ' idea' + (r.item_count === 1 ? '' : 's') + ' · made ' + (r.trigger === 'manual' ? 'by hand ' : 'automatically ') + ago(r.created_at) + '. Summaries contain no names or emails; check the items before building.' }));
+    if (!r.item_count) parts.push(empty('No ideas were sent in that week.'));
+    r.projects.forEach(function (p) {
+      var themes = r.themes.filter(function (t) { return t.project === p.project; });
+      parts.push(h('section', { class: 'card idea-project' }, [h('h2', {}, [p.label, h('small', { text: p.count + ' idea' + (p.count === 1 ? '' : 's') })]),
+        p.note ? h('p', { class: 'small muted', text: p.note }) : null,
+        h('ul', { class: 'plain themes' }, themes.map(function (t) { return h('li', { class: 'theme' }, themeBody(t)); }))]));
+    });
+    if (d.rollups.length > 1) {
+      parts.push(h('h2', { class: 'group', text: 'Earlier weeks' }));
+      parts.push(h('div', { class: 'list' }, d.rollups.slice(1).map(function (o) {
+        return h('details', { class: 'card history' }, [h('summary', {}, [when(o.created_at) + ' · ' + o.item_count + ' idea' + (o.item_count === 1 ? '' : 's') + (o.projects.length ? ' · ' + o.projects.map(function (p) { return p.label + ': ' + p.count; }).join(', ') : '')]),
+          h('ul', { class: 'plain themes' }, o.themes.map(function (t) { return h('li', { class: 'theme' }, [h('span', { class: 'muted small', text: t.project_label + ' · ' })].concat(themeBody(t))); }))]);
+      })));
+    }
+    return h('div', {}, parts);
+  }
+  function themeBody(t) {
+    var act = t.issue_id ? h('a', { class: 'btn', href: '#issues/' + t.issue_id }, ['Issue #' + t.issue_id])
+      : isOwner() ? btn('Approve — build it', function () { approveTheme(t); }, 'primary') : null;
+    return [h('div', { class: 'theme-head' }, [h('b', { text: t.title }), pill(t.item_count + (t.item_count === 1 ? ' idea' : ' ideas')), t.effort ? pill('Effort ' + t.effort, 'st-neutral effort') : null]),
+      t.suggestion ? h('p', { text: t.suggestion }) : null,
+      h('div', { class: 'theme-foot' }, [h('span', { class: 'small muted' }, ['Items: '].concat(t.item_ids.slice(0, 20).map(function (i, k) {
+        return [k ? ', ' : '', h('a', { href: 'https://feedback.overyondrdev.com/admin#item-' + i, target: '_blank', rel: 'noopener' }, ['#' + i])]; }).reduce(function (a, b) { return a.concat(b); }, []), t.item_ids.length > 20 ? ['…'] : [])), act])];
+  }
+  function approveTheme(t) {
+    dialog('Approve “' + t.title + '”?', h('div', { class: 'form' }, [h('p', { text: 'This opens an Ops issue “Idea: ' + t.title + '” with the suggestion and links to the ' + t.item_count + ' feedback item' + (t.item_count === 1 ? '' : 's') + ', for the hub to pick up. It is logged in the audit log.' })]),
+      'Approve — build it', function () { return api('ideas/themes/' + t.id + '/approve', { method: 'POST' }).then(function (r) { toast('Issue #' + r.issue.id + ' opened'); load(); }); });
+  }
+
   // ------------------------------------------------------------- loading
   function qs(o) { var k = Object.keys(o).filter(function (x) { return o[x]; }); return k.length ? '?' + k.map(function (x) { return x + '=' + encodeURIComponent(o[x]); }).join('&') : ''; }
   var LOADERS = {
@@ -1009,6 +1167,8 @@
     people: function () { return api('directory').then(viewPeople); },
     keys: function () { return api('keys').then(viewKeys); },
     settings: function () { return Promise.all([api('settings'), api('autofix/spend')]).then(function (r) { r[0].spend = r[1]; return viewSettings(r[0]); }); },
+    usage: function () { return api('usage').then(viewUsage); },
+    ideas: function () { return api('ideas').then(viewIdeas); },
     audit: function () { return api('audit' + qs({ actor: S.auditActor, action: S.auditAction })).then(viewAudit); },
   };
   // S.view comes from the URL hash: match it against fixed names, never use it as an object key (CodeQL).
@@ -1027,6 +1187,8 @@
       case 'keys': return LOADERS.keys;
       case 'settings': return LOADERS.settings;
       case 'audit': return LOADERS.audit;
+      case 'usage': return LOADERS.usage;
+      case 'ideas': return LOADERS.ideas;
       default: return LOADERS.overview;
     }
   }

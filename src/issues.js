@@ -16,7 +16,7 @@ import { readOnly } from './readonly.js';
 import { getSettings } from './settings.js';
 import { redact } from './triage.js';
 
-export const ISSUE_SOURCES = ['manual', 'incident', 'feedback', 'autofix', 'deploy', 'security'];
+export const ISSUE_SOURCES = ['manual', 'incident', 'feedback', 'autofix', 'deploy', 'security', 'idea'];
 export const PRIORITIES = ['low', 'normal', 'high', 'critical'];
 export const ISSUE_STATUSES = ['open', 'in_progress', 'blocked', 'resolved', 'wont_fix'];
 export const OPEN_STATUSES = ['open', 'in_progress', 'blocked'];
