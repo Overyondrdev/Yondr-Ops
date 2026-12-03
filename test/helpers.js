@@ -114,6 +114,7 @@ export function probes(overrides = {}) {
   return async (url) => {
     if (overrides[url]) return overrides[url];
     if (url === 'https://cards.overyondrdev.com/') return { status: 302, location: 'https://cards.overyondrdev.com/auth' };
+    if (url === 'https://staging-cards.overyondrdev.com/') return { status: 302, location: 'https://staging-cards.overyondrdev.com/auth' };
     if (url === 'https://auth.overyondrdev.com/login' || url.endsWith('/widget.js')) return { status: 200 };
     if (url.endsWith('/api/me')) return { status: 401 };
     if (url === 'https://overyondr.com/') return { status: 301, location: 'https://www.overyondr.com/', server: 'Squarespace' };
