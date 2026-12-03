@@ -394,6 +394,11 @@ export const ADDED_COLUMNS = [
   ['autofixes', 'approval_reminded_at', 'TEXT'],
   ['autofixes', 'approved_by', 'TEXT'],
   ['autofixes', 'approved_at', 'TEXT'],
+  //   feedback loop (src/feedbackloop.js): the feedback item was closed while the fix was under way (when, and as
+  //   done | wont_do | deleted); an update for the feedback tool that still has to be sent (verified | reverted | rejected)
+  ['autofixes', 'feedback_closed_at', 'TEXT'],
+  ['autofixes', 'feedback_closed_as', 'TEXT'],
+  ['autofixes', 'feedback_sync_pending', 'TEXT'],
   //   backups.table_stats  JSON { table: rows } of the dump, compared by the monthly restore drill
   ['backups', 'table_stats', 'TEXT'],
   //   incidents.issue_id   the issue opened for this incident (src/issues.js)

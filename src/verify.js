@@ -20,6 +20,7 @@ import { gh } from './github.js';
 import { ensureSchema } from './schema.js';
 import { getSettings } from './settings.js';
 import { processQueue } from './triage.js';
+import { runFeedbackLoop, syncFeedback } from './feedbackloop.js';
 
 const MIN = 60_000;
 const siteOf = (id) => (GATE.find((g) => g.id === id) || {}).site || id;
@@ -157,6 +158,8 @@ export async function watchFixes(env, { nowMs = Date.now(), settings, buildFn = 
       await addEvent(db, e.id, 'yondr-ops', 'verified', `Verified. ${v.detail}`);
       const updated = await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(e.id).first();
       await alertFor(env, updated, 'autofix_merged', settings, { detail: v.detail, done: 'The fix is live. Any admin can still revert it in one click.' });
+      // The feedback item becomes Done with "Fixed automatically — live since …" (src/feedbackloop.js; never throws).
+      await syncFeedback(env, updated, 'verified', { nowMs });
       out.verified++;
     } else if (v.action === 'revert') {
       await addEvent(db, e.id, 'auto-revert', e.status, `Reverting automatically: ${v.reason}`);
@@ -183,5 +186,7 @@ export async function runAutofix(env, { nowMs = Date.now() } = {}) {
   const budget = await checkBudget(env, settings, { nowMs }).catch((e) => { console.error('budget check failed', e && e.stack); return []; });
   // Deploy watch (src/deploys.js): new deployments compared before/after for 15 minutes; own subrequest budget here.
   const deploys = await watchDeploys(env, { nowMs, settings }).catch((e) => { console.error('deploy watch failed', e && e.stack); return null; });
-  return { watch, queue, budget, deploys };
+  // Feedback loop (src/feedbackloop.js): retry failed feedback updates; the feedback tool sends author emails that waited.
+  const feedback = await runFeedbackLoop(env, { nowMs }).catch((e) => { console.error('feedback loop failed', e && e.stack); return null; });
+  return { watch, queue, budget, deploys, feedback };
 }

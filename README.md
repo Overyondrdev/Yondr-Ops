@@ -160,6 +160,7 @@ With the `CF_API_TOKEN` secret (without it these show "not checked" and never al
 | `autofix_merged` | info | An automatic fix is live and verified (says what was checked) | opt-in |
 | `autofix_failed` | high | Checks failed or the engine gave up | new people |
 | `autofix_awaiting_approval` | warning (critical for a critical bug) | An automatic fix passed its checks and waits for an owner's **Approve and publish** (what bug, which page, link to the approval screen). Reminder ("Reminder: …") every 24 hours while it waits | **Owners always** (can't be switched off); an owner's quiet hours hold it back unless the bug is critical, and it is sent at the first 5-minute run after they end; the 24-hour reminder counts from when an owner was actually told |
+| `autofix_feedback_closed` | warning | A feedback item was closed (Done / Won't do) or deleted while its automatic fix was under way (fixing, PR open, waiting for approval, approved). Nothing is stopped automatically; the owner decides (Reject) | **Owners always** (can't be switched off); an owner's quiet hours hold it back |
 | `autofix_reverted` | warning | An automatic fix was reverted (by an admin, or automatically after a failed deploy/site check) | new people |
 | `autofix_budget_warning` | warning | This month's auto-fix Claude API spend reached 50 % / 70 % of the budget (once each a month) | **Owners always**, quiet hours ignored |
 | `autofix_budget_projection` | warning | At the current pace the month will cost more than the budget (at most once a day) | **Owners always**, quiet hours ignored |
@@ -471,7 +472,7 @@ classification_reason?, severity?: "low"|"normal"|"high"|"critical", status?, is
 (`actor`, `status`, `message`). `repo` must be in `ALLOWED_REPOS` (`src/checks.js`); URLs must be
 `https://github.com/Overyondrdev/…`; `merge_sha` a full 40-character SHA. Statuses: `queued`, `triaged`, `fixing`,
 `pr_open`, `awaiting_approval`, `approved`, `checks_failed`, `merged`, `deployed`, `verified`, `failed`, `reverted`,
-`rejected`, `owner_rejected`. Moving to `fixing`, `awaiting_approval`, `verified`, `failed`/`checks_failed` sends
+`rejected`, `owner_rejected`, `cancelled`. Moving to `fixing`, `awaiting_approval`, `verified`, `failed`/`checks_failed` sends
 `autofix_started`, `autofix_awaiting_approval`, `autofix_merged`, `autofix_failed` (`merged` sends nothing: the fix is
 announced once verified). `merged` starts the verification clock (`merged_at`); `awaiting_approval` (sent by
 `autofix-guard` when it passes) starts the 24-hour reminder clock (`awaiting_at`). Reports can't undo a decision: a
@@ -615,7 +616,32 @@ ops watch (src/verify.js, every 5 minutes, 2 minutes after monitoring)
 
 Statuses: `rejected` (not a bug) · `triaged` (waits for a person) · `queued` · `fixing` · `pr_open` ·
 `awaiting_approval` (waits for an owner) · `approved` · `owner_rejected` · `checks_failed` · `merged` · `deployed` ·
-`verified` · `failed` · `reverted`.
+`verified` · `failed` · `reverted` · `cancelled` (the feedback item was closed or deleted before the fix started).
+
+### Feedback loop (`src/feedbackloop.js`)
+
+The feedback item and its fix stay in step, both ways.
+
+**Feedback → Ops.** The feedback tool reports to `POST /api/autofix/feedback` when an item is closed (**Done** or
+**Won't do**, `reason: "status"`), deleted or withdrawn (`reason: "deleted"`, `status: "deleted"`), or reopened. The safe
+rule (never merge, never revert, never close anything automatically):
+
+| The fix is | Item closed or deleted | Item reopened |
+| --- | --- | --- |
+| `queued`, `triaged` (nothing started) | → **`cancelled`**, timeline note, no alert | — |
+| `cancelled` | — | triaged again (the normal rules) |
+| `fixing`, `pr_open`, `checks_failed`, `awaiting_approval`, `approved` | **marked** (`feedback_closed_at`, `feedback_closed_as`), timeline note, **`autofix_feedback_closed`** to the owners (once). The approval screen shows "The feedback item was closed…"; **Approve and publish** then needs an explicit confirmation (`confirm_closed: true`, audited), **Reject** is the expected answer | the mark is removed |
+| finished (`merged`, `deployed`, `verified`, `reverted`, `failed`, …) | timeline note only | — |
+
+**Ops → feedback.** When a fix is **verified** (`src/verify.js`), **reverted** (Revert button or automatic) or
+**rejected** by an owner, Ops calls the feedback tool's own API, `POST https://feedback.overyondrdev.com/api/ops/autofix`
+`{ feedback_id, autofix_id, event, live_since? }`, over the service binding `FEEDBACK` with `X-Ops-Token`
+(`OPS_INGEST_TOKEN`), `X-Yondr-Feedback: 1` and `Origin: https://ops.overyondrdev.com`. Ops never writes `FEEDBACK_DB`.
+The feedback tool sets **Done** with *"Fixed automatically — live since <date>"* (verified) or **In review** with a
+comment (reverted / rejected), keeps **Won't do** (internal note instead), does it once per fix and event, and emails the
+author (its README "Emails to authors"). Each call is in the fix's timeline and the audit log (`feedback.autofix_sync`).
+A failed call (network, 5xx) is retried by the 5-minute auto-fix run (`feedback_sync_pending`); a 4xx (item deleted)
+is not. The same run also calls `POST /api/ops/notify`, so author emails that waited for their hour go out.
 
 **Admins** (Auto-fixes tab): open an entry for its timeline and links (feedback item, issue, PR, commit); **Mark
 objective / Mark subjective** on entries that are `queued` or `triaged` (logged with your name; it sticks when the
@@ -919,7 +945,7 @@ Set each with `npx wrangler secret put NAME` (or dashboard → Workers → yondr
 
 Bindings: `AI` (Workers AI, the auto-fix classifier; about one small request per bug report, against the 10k
 neurons/day free allowance); `DRILL_DB` (D1 `yondr-ops-restore-drill`, `456502b9-…`, already created: scratch database
-for the restore drill only); `FEEDBACK` (service binding to Worker `yondr-feedback`: role changes in People &
+for the restore drill only); `FEEDBACK` (service binding to Worker `yondr-feedback`: the feedback loop and role changes in People &
 permissions); `DIRECTORY` (KV `yondr-directory`, `5339d657…0536`, owned by the sign-in Worker `yondr-auth`: ops only
 reads `directory:meta` and, for the digest's names, `directory:v1`. KV bindings can't be made read-only, so
 `npm run check` enforces it: only `src/directory.js` touches it, with `get` only).

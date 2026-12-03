@@ -295,7 +295,7 @@ export async function handleApi(request, env, ctx, route, user) {
   if (m === 'POST' && (p = route.match(/^autofix\/(\d+)\/approve$/))) {
     if (!owner) return ownerOnly();
     const b = await body(request);
-    const r = await approveAutofix(env, Number(p[1]), me, { head_sha: typeof b.head_sha === 'string' ? b.head_sha : undefined });
+    const r = await approveAutofix(env, Number(p[1]), me, { head_sha: typeof b.head_sha === 'string' ? b.head_sha : undefined, confirm_closed: b.confirm_closed === true });
     return json(r.body, r.status);
   }
   if (m === 'POST' && (p = route.match(/^autofix\/(\d+)\/reject$/))) {

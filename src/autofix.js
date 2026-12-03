@@ -6,14 +6,16 @@ import { parseCost, recordCost, usd } from './budget.js';
 import { ALLOWED_REPOS, DASHBOARD_URL } from './checks.js';
 import { openRevertPr, RevertRefused } from './github.js';
 import { notifyApproval } from './approval.js';
+import { syncFeedback } from './feedbackloop.js';
 import { issueForAutofix } from './issues.js';
 import { getSettings } from './settings.js';
 
 // awaiting_approval: the guard passed; the fix waits for an owner's "Approve and publish" in Ops (src/approval.js).
 // approved: an owner approved it; auto-merge is on (or it was merged). owner_rejected: an owner rejected it; a person fixes
-// the bug. "rejected" (older) means "not a bug" (triage).
+// the bug. "rejected" (older) means "not a bug" (triage). cancelled: the feedback item was closed (Done / Won't do) or
+// deleted before the fix started (src/feedbackloop.js).
 export const STATUSES = ['queued', 'triaged', 'fixing', 'pr_open', 'awaiting_approval', 'approved', 'checks_failed', 'merged', 'deployed', 'verified',
-  'failed', 'reverted', 'rejected', 'owner_rejected'];
+  'failed', 'reverted', 'rejected', 'owner_rejected', 'cancelled'];
 export const CLASSIFICATIONS = ['objective', 'subjective'];
 // Status changes that alert, and as which event type. "merged" doesn't alert: the fix is only announced once it is
 // live and verified (src/verify.js), or reverted.
@@ -69,10 +71,11 @@ export async function addEvent(db, id, actor, status, message) {
 
 export async function alertFor(env, entry, type, settings, extra = {}) {
   const verbs = { autofix_started: 'Auto-fix started', autofix_merged: 'Auto-fix live and verified', autofix_failed: 'Auto-fix failed', autofix_reverted: 'Auto-fix revert requested',
-    autofix_awaiting_approval: 'Auto-fix waiting for your approval' };
+    autofix_awaiting_approval: 'Auto-fix waiting for your approval', autofix_feedback_closed: 'Feedback closed while its auto-fix is under way' };
   // Waiting for approval: a warning (quiet hours apply), critical when the bug itself is critical (sent straight away).
   const sev = type === 'autofix_failed' ? 'high' : type === 'autofix_reverted' ? 'warning'
-    : type === 'autofix_awaiting_approval' ? (entry.severity === 'critical' ? 'critical' : 'warning') : 'info';
+    : type === 'autofix_awaiting_approval' ? (entry.severity === 'critical' ? 'critical' : 'warning')
+    : type === 'autofix_feedback_closed' ? 'warning' : 'info';
   const sent = await dispatch(env, {
     type, kind: 'event', severity: extra.severity || sev,
     title: `${extra.prefix || ''}${verbs[type]}: ${entry.title}`, site: entry.project || entry.repo,
@@ -183,6 +186,8 @@ export async function revertAutofix(env, id, actor) {
       detail: `Revert pull request: ${r.pr_url}`, done: r.auto_merge ? 'A revert pull request was opened with auto-merge: it merges and deploys once checks pass.' : 'A revert pull request was opened. Someone needs to merge it in GitHub once checks pass.',
     });
     await db.prepare('INSERT INTO audit (actor, action, detail, created_at) VALUES (?, ?, ?, ?)').bind(actor, 'autofix.revert', JSON.stringify({ id, pr: r.pr_url }), now).run();
+    // The feedback item goes back to In review with a comment (src/feedbackloop.js; never throws).
+    await syncFeedback(env, updated, 'reverted');
     return { status: 200, body: { ok: true, ...r, autofix: await getAutofix(db, id) } };
   } catch (e) {
     await db.prepare("UPDATE autofixes SET revert_pr_url = NULL, updated_at = ? WHERE id = ? AND revert_pr_url = 'pending'").bind(new Date().toISOString(), id).run();
