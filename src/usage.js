@@ -213,8 +213,10 @@ export async function cardsUsage(db, nowMs) {
   const total = status.reduce((s, r) => s + r.n, 0);
   const n = (k) => (status.find((r) => r.status === k) || { n: 0 }).n;
   const pct = (x) => (total ? Math.round((x / total) * 100) : null);
-  return { added_per_week: toWeeks(added, nowMs), total, verified: n('verified'), needs_review: n('needs_review'), unverified: n('unverified'),
-    verified_pct: pct(n('verified')), needs_look_pct: pct(n('needs_review') + n('unverified')) };
+  // `reviewed` = an admin marked a flagged address as OK: it counts as fine, like `verified`.
+  const ok = n('verified') + n('reviewed');
+  return { added_per_week: toWeeks(added, nowMs), total, verified: n('verified'), reviewed: n('reviewed'), needs_review: n('needs_review'), unverified: n('unverified'),
+    verified_pct: pct(ok), needs_look_pct: pct(n('needs_review') + n('unverified')) };
 }
 
 /** Every section; one failing (or a missing binding) doesn't stop the others. */

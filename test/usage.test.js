@@ -85,6 +85,7 @@ function cardsDb(retired = false) {
   const c = db.sqlite.prepare('INSERT INTO clients (created_at, added_by, name, line1, status) VALUES (?, ?, ?, ?, ?)');
   c.run(iso(3), PERSON, 'Client Person', '1 Client Street', 'verified'); c.run(iso(3), PERSON, 'Other Client', '2 Client Road', 'verified');
   c.run(iso(1), PERSON, 'Third Client', '3 Client Lane', 'needs_review'); c.run(iso(1), PERSON, 'Fourth Client', '4 Client Way', 'unverified');
+  c.run(iso(1), PERSON, 'Fifth Client', '5 Client Close', 'reviewed'); c.run(iso(1), PERSON, 'Sixth Client', '6 Client Court', 'reviewed');
   if (retired) db.sqlite.prepare("INSERT INTO settings VALUES ('card_retired', '1')").run();
   return db;
 }
@@ -158,9 +159,9 @@ test('computeUsage: every portal, counts and durations only (no names, emails, t
   assert.deepEqual(u.feedback.open_by_status, [{ status: 'new', n: 1 }]);
   assert.deepEqual(u.feedback.by_project_12w.map((p) => p.project).sort(), ['requests', 'v2']);
 
-  assert.equal(u.cards.total, 4);
-  assert.equal(u.cards.verified_pct, 50);
-  assert.equal(u.cards.needs_look_pct, 50);
+  assert.equal(u.cards.total, 6);
+  assert.equal(u.cards.verified_pct, 67); // verified + reviewed (an admin marked the flagged address OK)
+  assert.equal(u.cards.needs_look_pct, 33);
 
   const text = JSON.stringify(u);
   for (const secret of ['@overyondr.com', 'Secret launch', 'Board memo', 'private message', 'Client', 'client-office', 'Wordmark', 'Ad one']) {

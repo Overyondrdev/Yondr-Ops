@@ -1106,8 +1106,8 @@
     });
 
     var cards = u.cards && u.cards.hidden ? null : usageCard('Christmas cards', null, u.cards, function (c) {
-      return [lead(c.total ? c.verified_pct + ' % of addresses are verified; ' + c.needs_look_pct + ' % need a look before the cards go out.' : 'No clients added yet this season.'),
-        h('div', { class: 'stats' }, [stat(c.total, 'Clients'), stat(pct(c.verified_pct), 'Verified'), stat(pct(c.needs_look_pct), 'Need a look')]),
+      return [lead(c.total ? c.verified_pct + ' % of addresses are verified or checked by an admin; ' + c.needs_look_pct + ' % need a look before the cards go out.' : 'No clients added yet this season.'),
+        h('div', { class: 'stats' }, [stat(c.total, 'Clients'), stat(pct(c.verified_pct), 'Verified or OK'), stat(pct(c.needs_look_pct), 'Need a look')]),
         weekBars(c.added_per_week, 'Clients added per week')];
     });
     parts.push(h('div', { class: 'grid usage-grid' }, [req, ads, assets, fb, cards]));
