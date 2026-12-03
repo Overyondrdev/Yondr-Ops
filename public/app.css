@@ -82,7 +82,9 @@ textarea.input { width: 100%; resize: vertical; min-height: 84px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; min-width: 0; }
 .card h2 { font: 500 22px/1.15 var(--serif); color: var(--g); margin: 0 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .card h2 small { font: 600 12px var(--sans); color: var(--muted); }
-.kpi .v { font: 500 40px/1 var(--serif); color: var(--g); }
+/* Big numbers shrink with their card so "$1,250.00" never runs into the border (handbook 13: no clipped text). */
+.kpi { container-type: inline-size; }
+.kpi .v { font: 500 min(40px, 24cqi)/1 var(--serif); color: var(--g); overflow-wrap: anywhere; }
 .kpi .k { margin-top: 8px; font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .kpi.accent { background: var(--g); border-color: var(--g); }
 .kpi.accent .v { color: var(--l); } .kpi.accent .k { color: rgba(244,249,209,.7); }
@@ -98,6 +100,9 @@ textarea.input { width: 100%; resize: vertical; min-height: 84px; }
 .st-ok { background: #dff5c9; color: #245a10; } .st-failed, .st-fail { background: #f6d7d1; color: #8a2416; } .st-skipped { background: #eee; color: #555; }
 .st-neutral { background: var(--ow); color: var(--g); border: 1px solid rgba(28,48,11,.15); }
 .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex: none; }
+/* A status dot beside a site name: the name wraps beside the dot, never under it, with room for the dot's halo. */
+.site-name { display: inline-flex; align-items: flex-start; gap: 10px; }
+.site-name > .dot { margin-top: .3em; }
 .dot.green { background: #3f9a1c; box-shadow: 0 0 0 3px rgba(63,154,28,.18); }
 .dot.amber { background: #f0a020; box-shadow: 0 0 0 3px rgba(240,160,32,.2); }
 .dot.red { background: #c83a2a; box-shadow: 0 0 0 3px rgba(200,58,42,.2); }
@@ -138,7 +143,7 @@ td.num { text-align: right; white-space: nowrap; }
 .rules th, .rules td { padding: 8px 10px; }
 .rules td:first-child { min-width: 160px; }
 .rules .help { display: block; font-size: 12px; color: var(--muted); }
-.locked { font-size: 11px; font-weight: 700; color: var(--g); background: var(--l); border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
+.locked { display: inline-block; white-space: nowrap; font-size: 11px; font-weight: 700; color: var(--g); background: var(--l); border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
 
 /* Drawer & dialogs */
 .scrim { position: fixed; inset: 0; background: rgba(18,33,10,.35); z-index: 40; animation: fade .2s; }
