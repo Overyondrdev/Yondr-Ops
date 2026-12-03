@@ -1,6 +1,7 @@
 // Layout check: "previews and text never overlap; leave room for the feedback tab" (Yondr UI, handbook 13).
-// A copy of asset-library e2e/layout.mjs without its @playwright/test import, and with one fix: visually hidden text
-// inside a heading or link (`.sr`) is not counted as reaching the edge or being clipped. It needs no dependency:
+// A copy of asset-library e2e/layout.mjs without its @playwright/test import, and with two fixes: visually hidden
+// text inside a heading or link (`.sr`) is not counted as reaching the edge or being clipped, and a box is "clipped"
+// only when its text is cut (not when a decorative ::after bleeds out of it). It needs no dependency:
 // scripts/layout-check.mjs drives it with a globally installed Playwright.
 //
 // It looks at the page as rendered right now and reports four kinds of problem:
@@ -111,7 +112,11 @@ export async function layoutProblems(page, opts = {}) {
       if (!visible(el) || el.closest('dialog:not([open])')) continue;
       const s = getComputedStyle(el);
       if (s.textOverflow === 'ellipsis' || s.webkitLineClamp !== 'none' && s.webkitLineClamp) continue;
-      if (s.display !== 'inline' && s.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + T) { out.push(`clipped: ${name(el)} needs ${el.scrollWidth}px, has ${el.clientWidth}px`); continue; }
+      // Wider than its own box: only text counts (a decorative ::before/::after bleeding out of a tile is fine).
+      if (s.display !== 'inline' && s.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + T) {
+        const box = el.getBoundingClientRect();
+        if (ownText(el).some((r) => r.left < box.left - T || r.right > box.right + T)) { out.push(`clipped: ${name(el)} needs ${el.scrollWidth}px, has ${el.clientWidth}px`); continue; }
+      }
       // Text cut off by an overflow:hidden/clip ancestor.
       const rects = ownText(el);
       if (!rects.length) continue;
