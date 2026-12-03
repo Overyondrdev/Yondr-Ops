@@ -24,6 +24,7 @@ sign-in, hosts, Access, DNS or deploys.
 | `src/verify.js` | Auto-fix watch: PR backstop, deploy + site verification, automatic revert (own cron) |
 | `src/autofix.js`, `src/github.js` | Auto-fix log and one-click revert |
 | `src/approval.js` | Owner approval of each fix: Approve and publish (auto-merge) / Reject, reminders, the awaiting backstop |
+| `src/feedbackloop.js` | Feedback ↔ auto-fix: closed/deleted feedback cancels or marks a fix (never acts on GitHub); verified/reverted/rejected updates the item through the feedback tool's API |
 | `src/budget.js` | Auto-fix spending (owner's rules: monthly budget, warnings, pause at 90 %, owner approval) |
 | `src/ingest.js` | Token endpoints (`X-Ops-Token`); `client_errors` events go to `src/errors.js` |
 | `src/overview.js`, `src/cfcache.js` | Overview (one call); Cloudflare answers cached 5 minutes in `cf_cache` |

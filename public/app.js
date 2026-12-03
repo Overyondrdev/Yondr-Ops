@@ -11,7 +11,8 @@
   var SEV = { info: 'Info', warning: 'Warning', high: 'High', critical: 'Critical' };
   var AF_STATUS = { queued: 'Queued', triaged: 'Triaged', fixing: 'Fixing', pr_open: 'PR open', awaiting_approval: 'Waiting for approval', approved: 'Approved',
     checks_failed: 'Checks failed', merged: 'Merged', deployed: 'Deployed', verified: 'Verified', failed: 'Failed', reverted: 'Reverted', rejected: 'Not a bug',
-    owner_rejected: 'Rejected by owner' };
+    owner_rejected: 'Rejected by owner', cancelled: 'Cancelled (feedback closed)' };
+  var FB_CLOSED = { done: 'Done', wont_do: 'Won’t do', deleted: 'deleted' };
   var S = { me: null, view: 'overview', data: {}, drawer: null, afAll: false, issueFilter: { status: 'active' }, directory: null, paused: false, sub: null };
 
   // ------------------------------------------------------------- helpers
@@ -348,7 +349,7 @@
   }
 
   // ------------------------------------------------------------- Auto-fixes
-  function afPill(s) { return pill(AF_STATUS[s] || s, s === 'failed' || s === 'checks_failed' ? 'st-fail' : s === 'merged' || s === 'deployed' || s === 'verified' ? 'st-ok' : s === 'reverted' || s === 'rejected' || s === 'owner_rejected' ? 'st-skipped' : s === 'awaiting_approval' ? 'st-wait' : 'st-neutral'); }
+  function afPill(s) { return pill(AF_STATUS[s] || s, s === 'failed' || s === 'checks_failed' ? 'st-fail' : s === 'merged' || s === 'deployed' || s === 'verified' ? 'st-ok' : s === 'reverted' || s === 'rejected' || s === 'owner_rejected' || s === 'cancelled' ? 'st-skipped' : s === 'awaiting_approval' ? 'st-wait' : 'st-neutral'); }
   // "1 fix waiting for your approval": Overview and Auto-fixes (owners approve each fix before it goes live).
   function awaitingBanner(list) {
     if (!list || !list.length) return null;
@@ -460,7 +461,9 @@
           a.verify_detail ? h('dt', { text: 'Verification' }) : null, a.verify_detail ? h('dd', { text: a.verify_detail }) : null,
           h('dt', { text: 'Severity' }), h('dd', { text: a.severity || '—' }), h('dt', { text: 'Created' }), h('dd', { text: when(a.created_at) }),
           a.approved_at ? h('dt', { text: 'Approved' }) : null, a.approved_at ? h('dd', { text: when(a.approved_at) + ' by ' + a.approved_by }) : null,
-          a.reverted_at ? h('dt', { text: 'Reverted' }) : null, a.reverted_at ? h('dd', { text: when(a.reverted_at) + ' by ' + a.reverted_by }) : null]),
+          a.reverted_at ? h('dt', { text: 'Reverted' }) : null, a.reverted_at ? h('dd', { text: when(a.reverted_at) + ' by ' + a.reverted_by }) : null,
+          a.feedback_closed_at ? h('dt', { text: 'Feedback' }) : null,
+          a.feedback_closed_at ? h('dd', { text: (a.feedback_closed_as === 'deleted' ? 'Deleted' : 'Closed as ' + (FB_CLOSED[a.feedback_closed_as] || a.feedback_closed_as)) + ' in the feedback tool, ' + when(a.feedback_closed_at) }) : null]),
         approval,
         classifyButtons(a),
         canRevert ? h('p', {}, [btn('Revert this fix', function () { revertDialog(a); }, 'danger')]) : null,
@@ -488,6 +491,8 @@
         h('dt', { text: 'Screenshots' }), h('dd', {}, bug.screenshots && bug.screenshots.length ? bug.screenshots.map(function (u, i) { return h('a', { class: 'gap', href: u, target: '_blank', rel: 'noopener' }, ['Screenshot ' + (i + 1)]); }) : ['none']),
         bug.feedback_url ? h('dt', { text: 'Feedback' }) : null, bug.feedback_url ? h('dd', {}, [h('a', { href: bug.feedback_url, target: '_blank', rel: 'noopener' }, ['Open in the feedback tool'])]) : null])];
     if (d.error) kids.push(h('div', { class: 'banner red', role: 'alert', text: d.error }));
+    if (bug.feedback_closed) kids.push(h('div', { class: 'banner', role: 'status', text: 'The feedback item was ' + (bug.feedback_closed.as === 'deleted' ? 'deleted' : 'closed as ' + bug.feedback_closed.label) +
+      ' in the feedback tool (' + when(bug.feedback_closed.at) + '). Reject this fix if it is no longer wanted; publishing it needs an extra confirmation.' }));
     if (pr) {
       kids.push(h('h4', {}, ['The change ', h('span', { class: 'muted small', text: '(' + pr.changed_files + (pr.changed_files === 1 ? ' file, ' : ' files, ') }), h('span', { class: 'plus small', text: '+' + pr.additions }), ' ', h('span', { class: 'minus small', text: '−' + pr.deletions }), h('span', { class: 'muted small', text: ')' })]));
       kids.push(h('div', { class: 'tablewrap', tabindex: '0' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['File', 'Added', 'Removed'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
@@ -500,19 +505,20 @@
     if (isOwner()) {
       var canApprove = pr && pr.state === 'open' && !pr.merged && (!ch || ch.state !== 'failed');
       kids.push(h('p', { class: 'links decide' }, [
-        btn('Approve and publish', function () { approveDialog(a, pr, ch); }, 'primary', { disabled: canApprove ? undefined : true }),
+        btn('Approve and publish', function () { approveDialog(a, pr, ch, bug.feedback_closed); }, 'primary', { disabled: canApprove ? undefined : true }),
         btn('Reject', function () { rejectDialog(a); }, 'danger')]));
       if (!canApprove) kids.push(h('p', { class: 'small muted', text: pr ? 'It can\'t be published while a check fails or the pull request is closed.' : 'The pull request couldn\'t be read, so it can\'t be published from here yet.' }));
     } else kids.push(h('p', { class: 'small muted', text: 'Only owners can approve or reject a fix. They have been told it is waiting.' }));
     box.removeAttribute('aria-busy');
     box.replaceChildren.apply(box, kids);
   }
-  function approveDialog(a, pr, ch) {
-    dialog('Approve and publish this fix?', h('div', {}, [
+  function approveDialog(a, pr, ch, closed) {
+    dialog(closed ? 'Feedback closed: publish this fix anyway?' : 'Approve and publish this fix?', h('div', {}, [
+      closed ? h('p', { class: 'banner', text: 'The feedback item was ' + (closed.as === 'deleted' ? 'deleted' : 'closed as ' + closed.label) + '. Usually that means the fix is no longer wanted: Reject it instead, unless you are sure.' }) : null,
       h('p', { text: 'Ops turns on auto-merge for pull request #' + pr.number + ' in ' + a.repo + ' (' + pr.changed_files + (pr.changed_files === 1 ? ' file, +' : ' files, +') + pr.additions + ' −' + pr.deletions + ', commit ' + pr.head_sha.slice(0, 7) + '). GitHub merges it ' + (ch && ch.state === 'passed' ? 'now, as every check has passed' : 'once the required checks pass') + '; the site then redeploys and Ops watches it for 15 minutes.' }),
       h('p', { class: 'muted', text: 'If anything breaks after the deploy, Ops reverts it automatically, and you can still revert it in one click. Your approval is recorded in the audit log.' }),
     ]), 'Approve and publish', function () {
-      return api('autofix/' + a.id + '/approve', { method: 'POST', body: { head_sha: pr.head_sha } }).then(function (r) {
+      return api('autofix/' + a.id + '/approve', { method: 'POST', body: { head_sha: pr.head_sha, confirm_closed: !!closed } }).then(function (r) {
         toast(r.mode === 'merged' ? 'Approved: merged, deploying now' : 'Approved: it merges once the checks pass');
         closeDrawer(); load().then(function () { openAutofix(a.id); }); return r;
       });

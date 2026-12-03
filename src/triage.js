@@ -18,6 +18,7 @@ import { AUTOFIX, AUTOFIX_TARGETS, DASHBOARD_URL, PROJECT_REPOS } from './checks
 import { classify } from './classify.js';
 import { gh } from './github.js';
 import { getSettings } from './settings.js';
+import { CLOSED, feedbackStatusChange } from './feedbackloop.js';
 
 const TYPES = ['bug', 'design', 'content', 'idea', 'question', 'praise', 'other'];
 const PRIORITIES = ['low', 'normal', 'high', 'critical'];
@@ -75,11 +76,15 @@ export function validateFeedbackEvent(b) {
   if (!PRIORITIES.includes(priority)) return { error: `priority must be one of: ${PRIORITIES.join(', ')}.` };
   const message = scrub(str(b.message, 4000));
   if (!message) return { error: 'message is required.' };
+  // The item's status and why it was sent (feedback tool src/ops.js): created | updated | status (closed or reopened) |
+  // deleted (status "deleted"). Older senders send no reason; an unknown status is ignored.
+  const status = /^[a-z_]{1,20}$/.test(b.status || '') ? b.status : null;
+  const reason = ['created', 'updated', 'status', 'deleted'].includes(b.reason) ? b.reason : null;
   const project = str(b.project, 40).toLowerCase();
   const url = str(b.url, 2000);
   const admin = str(b.admin_url, 300);
   return { item: {
-    feedback_id: b.feedback_id, type: b.type, priority, message,
+    feedback_id: b.feedback_id, type: b.type, priority, message, status, reason,
     project: /^[a-z0-9][a-z0-9-]{0,39}$/.test(project) ? project : null,
     asset: scrub(str(b.asset, 200)) || null,
     title: scrub(str(b.title, 200)) || null,
@@ -136,6 +141,12 @@ export async function triageFeedback(env, body, { nowMs = Date.now(), classifyFn
   if (v.error) return { status: 422, body: { error: v.error } };
   const item = v.item;
   const settings = await getSettings(db);
+  // Closed (Done / Won't do), deleted or reopened in the feedback tool: stop a queued fix, tell the owners about one under
+  // way, never merge or revert anything (src/feedbackloop.js). A reopened item with a cancelled fix is triaged again below.
+  if ((item.status && Object.prototype.hasOwnProperty.call(CLOSED, item.status)) || item.reason === 'status' || item.reason === 'deleted') {
+    const r = await feedbackStatusChange(env, item, { settings, nowMs });
+    if (r) return r;
+  }
   const now = new Date(nowMs).toISOString();
   const existing = await db.prepare('SELECT * FROM autofixes WHERE feedback_id = ? ORDER BY id DESC LIMIT 1').bind(item.feedback_id).first();
   if (existing && ENGAGED.has(existing.status)) {
@@ -165,6 +176,8 @@ export async function triageFeedback(env, body, { nowMs = Date.now(), classifyFn
     classification: classification ? classification.classification : null,
     classification_reason: classification ? String(classification.reason || '').slice(0, 1000) : null,
     classified_by: classifiedBy, payload,
+    // Triaged again (e.g. reopened after a cancel): forget the closure mark.
+    feedback_closed_at: null, feedback_closed_as: null,
   };
   let id;
   if (existing) {

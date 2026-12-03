@@ -14,6 +14,7 @@ import { addEvent, alertFor } from './autofix.js';
 import { DASHBOARD_URL } from './checks.js';
 import { enableAutoMerge, gh } from './github.js';
 import { issueForAutofix } from './issues.js';
+import { CLOSED, syncFeedback } from './feedbackloop.js';
 import { getSettings } from './settings.js';
 
 const DAY = 86_400_000;
@@ -68,6 +69,8 @@ export async function approvalDetails(env, entry) {
     expected: item.expected || null, actual: item.actual || null,
     screenshots: (item.screenshots || []).filter((s) => /^\/api\/attachments\/[\w-]{1,64}$/.test(s)).map((s) => FEEDBACK + s),
     feedback_url: entry.feedback_id ? `${FEEDBACK}/admin#item-${entry.feedback_id}` : null,
+    // The feedback item was closed (Done / Won't do) or deleted while this fix waited (src/feedbackloop.js).
+    feedback_closed: entry.feedback_closed_at ? { at: entry.feedback_closed_at, as: entry.feedback_closed_as, label: CLOSED[entry.feedback_closed_as] || entry.feedback_closed_as } : null,
   };
   const n = prNumber(entry.pr_url);
   if (!n) return { bug, pr: null, checks: null, error: 'No pull request recorded for this fix.' };
@@ -96,11 +99,15 @@ const audit = (db, actor, action, detail) =>
   db.prepare('INSERT INTO audit (actor, action, detail, created_at) VALUES (?, ?, ?, ?)').bind(actor, action, JSON.stringify(detail), new Date().toISOString()).run();
 
 /** POST /api/autofix/:id/approve (owners, CSRF): "Approve and publish". head_sha: the commit the owner looked at. */
-export async function approveAutofix(env, id, actor, { head_sha: seen } = {}) {
+export async function approveAutofix(env, id, actor, { head_sha: seen, confirm_closed: confirmClosed = false } = {}) {
   const db = env.DB;
   const entry = await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(id).first();
   if (!entry) return { status: 404, body: { error: 'No such auto-fix.' } };
   if (entry.status !== 'awaiting_approval') return { status: 409, body: { error: `Only fixes waiting for approval can be approved (this one is "${entry.status}").` } };
+  // Its feedback item was closed or deleted: publishing needs the owner to say so explicitly (the safe default is Reject).
+  if (entry.feedback_closed_at && !confirmClosed) {
+    return { status: 409, body: { error: `The feedback item was ${entry.feedback_closed_as === 'deleted' ? 'deleted' : `closed as ${CLOSED[entry.feedback_closed_as] || entry.feedback_closed_as}`} on ${entry.feedback_closed_at.slice(0, 10)}. Reject the fix, or confirm that you still want to publish it.`, feedback_closed: true } };
+  }
   if (!env.GITHUB_TOKEN) return { status: 409, body: { error: 'The GITHUB_TOKEN secret is not set, so ops cannot turn on auto-merge.' } };
   const n = prNumber(entry.pr_url);
   if (!n) return { status: 409, body: { error: 'No pull request recorded for this fix.' } };
@@ -149,7 +156,7 @@ export async function approveAutofix(env, id, actor, { head_sha: seen } = {}) {
   // No names in GitHub: the repositories are public.
   await gh(env, 'POST', `/repos/${entry.repo}/issues/${n}/comments`, { body: `Approved by an owner in Yondr Ops (${DASHBOARD_URL}/#autofix/${id}) for commit ${sha.slice(0, 7)}.` })
     .catch((e) => console.error('approve comment failed', e.message));
-  await audit(db, actor, 'autofix.approve', { id, pr: entry.pr_url, head_sha: sha, mode });
+  await audit(db, actor, 'autofix.approve', { id, pr: entry.pr_url, head_sha: sha, mode, ...(entry.feedback_closed_at ? { feedback_closed: entry.feedback_closed_as } : {}) });
   return { status: 200, body: { ok: true, mode, merge_sha: mergeSha } };
 }
 
@@ -181,6 +188,8 @@ export async function rejectAutofix(env, id, actor, { reason } = {}) {
   await issueForAutofix(env, updated, 'autofix_rejected', { settings: await getSettings(db), detail: why ? `Owner's reason: ${why}` : undefined })
     .catch((e) => console.error('reject issue failed', e && e.stack));
   await audit(db, actor, 'autofix.reject', { id, pr: entry.pr_url, closed });
+  // The feedback item goes back to In review with a comment (src/feedbackloop.js; never throws).
+  await syncFeedback(env, updated, 'rejected');
   return { status: 200, body: { ok: true, closed } };
 }
 
