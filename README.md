@@ -94,7 +94,7 @@ Every 5 minutes (cron `*/5 * * * *`), as a signed-out visitor, without following
 
 | Check | Fine when | Otherwise |
 | --- | --- | --- |
-| `overyondrdev.com`, `www.`, `v1.`, `v2.`, `ads.`, `assets.`, `requests.`, `staging-requests.` and `staging-ads.` (the Marketing Requests and Ad library staging twins), `feedback./admin` | 302 to `https://auth.overyondrdev.com/login?…` | 200 = **site exposed** (critical); 5xx/timeout = **site down** (critical, after one retry); Access login = warning (costs seats); anything else = site down (high) |
+| `overyondrdev.com`, `www.`, `v1.`, `v2.`, `ads.`, `assets.`, `requests.`, `staging-requests.`, `staging-ads.` and `staging-assets.` (the Marketing Requests, Ad library and Asset Library staging twins), `feedback./admin` | 302 to `https://auth.overyondrdev.com/login?…` | 200 = **site exposed** (critical); 5xx/timeout = **site down** (critical, after one retry); Access login = warning (costs seats); anything else = site down (high) |
 | `cards.`, `staging-cards.` (the Christmas cards staging twin) | redirect to its own `/auth` | same |
 | `auth.overyondrdev.com/login` | 200 | site down |
 | `feedback./widget.js` | 200 | site down |
@@ -629,7 +629,7 @@ summaries) with the owner's definitions and few-shot examples, temperature 0, st
 confidence ≥ 0.75; anything else (low confidence, unreadable answer, error, no AI) is **subjective**.
 
 **Which repository** (`src/checks.js`): `PROJECT_REPOS` maps the feedback project (v1, portal → website-v1; v2 →
-website-v2; ads → digital-ads-portal; requests → marketing-request-portal; cards → christmass-cards; feedback →
+website-v2; ads → digital-ads-portal; assets → asset-library; requests → marketing-request-portal; cards → christmass-cards; feedback →
 yondr-feedback; ops → yondr-ops). `AUTOFIX_TARGETS` says which repos have the workflows (`workflow: true`: website-v1
 and website-v2 today), the Worker whose build is watched and the site checks that must stay fine.
 
