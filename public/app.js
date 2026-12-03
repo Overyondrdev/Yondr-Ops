@@ -625,12 +625,12 @@
   function stateLabel(st) { return { ok: 'Working', up: 'Working', fail: 'Problem', down: 'Down', degraded: 'Not quite right', unknown: 'Not checked yet' }[st] || st; }
 
   // ------------------------------------------------------------- Overview
-  // "103 people, updated 2 h ago" (the sign-in Worker's directory; check directory:sync).
+  // "103 people (40 with a team), updated 2 h ago" (the sign-in Worker's directory; check directory:sync).
   function directoryLine(x) {
     if (!x || x.error) return h('span', { class: 'muted', text: x ? x.error : 'not checked yet' });
     if (!x.bound) return h('span', { class: 'muted', text: 'not connected (DIRECTORY binding)' });
     if (x.status === 'unknown') return h('span', { class: 'muted', text: 'not set up yet' });
-    var text = (x.active == null ? '?' : x.active) + ' people, updated ' + ago(x.last_ok) + (x.source_label ? ' via ' + x.source_label : '');
+    var text = (x.active == null ? '?' : x.active) + ' people' + (x.with_team == null ? '' : ' (' + x.with_team + ' with a team)') + ', updated ' + ago(x.last_ok) + (x.source_label ? ' via ' + x.source_label : '');
     return x.status === 'fail' ? h('span', {}, [pill(x.title || 'Problem', 'st-fail'), ' ', h('span', { class: 'small muted', text: text })]) : h('span', { text: text });
   }
   function viewOverview(d) {

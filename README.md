@@ -118,6 +118,10 @@ Every message says **which source fed the directory last** (`directory:meta.sour
 comes from the owner's connection (`last_attempt_source` ≠ `source`), the failure says so. The Overview's
 `directory` has `source` and `source_label`; the daily digest line ends "…, via the service account.".
 
+Once yondr-auth reports it (`directory:meta.with_team`, `teams`: counts from the sheet's optional **Team** column), the
+check, the Overview line and the digest say how many people have a team set: "106 people (40 with a team), updated …".
+The Overview's `directory` has `with_team` and `teams` (`null` until reported). Counts only, never names.
+
 With the `CF_API_TOKEN` secret (without it these show "not checked" and never alert):
 
 | Check | How often | Alert |
