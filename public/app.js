@@ -649,7 +649,7 @@
       kpi(d.issues.total == null ? '—' : d.issues.total, 'Open issues', (d.issues.critical || 0) > 0), kpi(d.alerts.sent_24h == null ? '—' : d.alerts.sent_24h, 'Alerts sent (24 h)'),
     ]));
     var siteRows = d.sites.map(function (x) {
-      return h('tr', {}, [h('td', {}, [h('span', { class: 'dot ' + stateDot(x.status), role: 'img', 'aria-label': stateLabel(x.status) }), ' ', h('a', { href: '#checks' }, [x.label])]),
+      return h('tr', {}, [h('td', {}, [h('span', { class: 'site-name' }, [h('span', { class: 'dot ' + stateDot(x.status), role: 'img', 'aria-label': stateLabel(x.status) }), h('a', { href: '#checks' }, [x.label])])]),
         h('td', { text: x.last_deploy ? ago(x.last_deploy) : '—' }),
         h('td', {}, [x.deploy_result ? pill(x.deploy_result === 'regression' ? 'Worse after deploy' : x.deploy_result === 'failed' ? 'Failed' : x.deploy_result === 'watching' ? 'Watching' : 'OK',
           x.deploy_result === 'ok' || x.deploy_result === 'baseline' ? 'st-ok' : x.deploy_result === 'watching' ? 'st-neutral' : 'st-fail') : h('span', { class: 'muted', text: '—' })]),
@@ -794,7 +794,7 @@
     var down = d.sites.filter(function (x) { return x.state === 'down' || x.state === 'degraded'; });
     var pause = btn(S.paused ? 'Resume auto-refresh' : 'Pause auto-refresh', function () { S.paused = !S.paused; pause.textContent = S.paused ? 'Resume auto-refresh' : 'Pause auto-refresh'; });
     var rows = d.sites.map(function (x) {
-      return h('tr', {}, [h('th', { scope: 'row' }, [h('span', { class: 'dot ' + stateDot(x.state), 'aria-hidden': 'true' }), ' ', x.site]),
+      return h('tr', {}, [h('th', { scope: 'row' }, [h('span', { class: 'site-name' }, [h('span', { class: 'dot ' + stateDot(x.state), 'aria-hidden': 'true' }), h('span', { text: x.site })])]),
         h('td', { text: stateLabel(x.state) }), h('td', { class: 'num', text: pct(x.uptime_7d) }), h('td', { class: 'num', text: pct(x.uptime_30d) })]);
     });
     var inc = d.incidents.map(function (i) { return h('li', { class: i.open ? 'open' : '' }, [h('b', { text: i.text }), h('span', { class: 'muted small', text: ' ' + (i.open ? 'Since ' + when(i.opened_at) : 'Fixed ' + when(i.resolved_at)) })]); });
