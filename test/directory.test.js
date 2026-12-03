@@ -92,7 +92,7 @@ test('overview and daily digest show the directory', async () => {
   const meta = good({ last_change: { at: hAgo(3), added: [NEWBIE], removed: [], changed: [] } });
   const env = await makeEnv({ DIRECTORY: readOnlyKv({ [KV_META]: meta, [KV_DATA]: { people: [{ email: NEWBIE, name: 'Dee New', title: 'Director' }] } }) });
   const o = await overview(env, { nowMs: NOW });
-  assert.deepEqual({ ...o.directory, detail: undefined }, { bound: true, status: 'ok', title: null, detail: undefined, active: 103, last_ok: hAgo(2), source: null, source_label: null });
+  assert.deepEqual({ ...o.directory, detail: undefined }, { bound: true, status: 'ok', title: null, detail: undefined, active: 103, last_ok: hAgo(2), source: null, source_label: null, with_team: null, teams: null });
 
   subscribe(env, ADMIN, ['daily_digest']);
   const settings = await getSettings(env.DB);
@@ -118,4 +118,15 @@ test('directory check: says which source fed the directory last (service account
   assert.equal(f.ok, false);
   assert.match(f.detail, /failed \(this attempt: the service account; the list still comes from the owner's Google connection/);
   assert.deepEqual(directoryDigestLine(good({ source: 'service-account' }), [], hAgo(1)), ['Directory: 103 people, via the service account.']);
+});
+
+test('directory line: how many people have a team set (when yondr-auth reports it)', async () => {
+  assert.match(evaluateDirectory(good({ with_team: 40, teams: 9 }), NOW).detail, /^103 people \(40 with a team\), last updated/);
+  assert.match(evaluateDirectory(good({ with_team: 0, teams: 0 }), NOW).detail, /^103 people \(0 with a team\),/);
+  assert.match(evaluateDirectory(good(), NOW).detail, /^103 people, last updated/); // older status: unchanged
+  assert.match(directoryDigestLine(good({ with_team: 40 }), [], hAgo(24))[0], /^Directory: 103 people \(40 with a team\)/);
+  const env = await makeEnv({ DIRECTORY: readOnlyKv({ [KV_META]: good({ with_team: 40, teams: 9 }) }) });
+  const o = await overview(env, { nowMs: NOW });
+  assert.equal(o.directory.with_team, 40);
+  assert.equal(o.directory.teams, 9);
 });
