@@ -30,6 +30,7 @@ export const EVENTS = {
   autofix_budget_paused: { label: 'Auto-fix paused (budget)', severity: 'high', ownerForced: true, ignoreQuiet: true, help: 'Auto-fix spend reached the pause level (90 % of the budget): nothing new starts until an owner approves more spend.' },
   autofix_budget_approved: { label: 'Auto-fix spend approved', severity: 'info', ownerForced: true, ignoreQuiet: true, help: 'An owner approved more auto-fix spend for this month.' },
   feedback_critical: { label: 'Critical feedback', severity: 'high', help: 'Someone sent feedback marked critical.' },
+  feedback_later_due: { label: 'Parked feedback due', severity: 'info', ownerForced: true, help: 'An owner parked feedback with Later and a "remind me on" date, and that day has come. Sent to owners once per item and date, with the daily digest.' },
   daily_digest: { label: 'Daily digest', severity: 'info', help: 'Every morning: open problems, incidents and backups of the last day.' },
   // v2: catch problems before people notice (README "Errors", "Deploys", "Restore drill", "Keys", "Issues").
   error_rate: { label: 'Server errors', severity: 'warning', ownerForced: true, ownerQuiet: true, help: 'A Worker answered with server errors (5xx, handled ones included): 2 or more in 15 minutes whatever the traffic, a new one in two monitoring runs in a row, or more than 2 % of requests on a busy site. High when more than 10 % of requests fail. Staging Workers show in Ops but never send this. Owners always get it (their quiet hours apply).' },

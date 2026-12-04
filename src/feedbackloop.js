@@ -19,7 +19,9 @@ import { addEvent, alertFor } from './autofix.js';
 import { OPS_ORIGIN } from './people.js';
 
 export const FEEDBACK_OPS_URL = 'https://feedback.overyondrdev.com/api/ops/';
-export const CLOSED = { done: 'Done', wont_do: 'Won’t do', deleted: 'deleted' };
+// Later (parked) and Rejected (not actionable) are owner decisions in the feedback tool (4 Dec 2026): they stop a fix that
+// hasn't started, like Done and Won't do.
+export const CLOSED = { done: 'Done', wont_do: 'Won’t do', later: 'Later', rejected: 'Rejected', already_fixed: 'Already fixed', deleted: 'deleted' };
 const NOT_STARTED = new Set(['queued', 'triaged']);
 const UNDER_WAY = new Set(['fixing', 'pr_open', 'checks_failed', 'awaiting_approval', 'approved']);
 export const SYNC_EVENTS = ['verified', 'reverted', 'rejected'];
@@ -82,7 +84,7 @@ export async function feedbackStatusChange(env, item, { settings, nowMs = Date.n
 
 // ------------------------------------------------------------------------------------------- Ops → feedback
 
-async function callFeedback(env, path, payload) {
+export async function callFeedback(env, path, payload) {
   const req = new Request(FEEDBACK_OPS_URL + path, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-ops-token': env.OPS_INGEST_TOKEN, 'x-yondr-feedback': '1', origin: OPS_ORIGIN, 'user-agent': 'yondr-ops' },

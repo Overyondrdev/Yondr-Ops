@@ -372,6 +372,22 @@ export const SCHEMA = [
     issue_id INTEGER                  -- the Ops issue opened for it
   )`,
   `CREATE INDEX IF NOT EXISTS idea_themes_rollup ON idea_themes(rollup_id)`,
+  // Parked feedback (status "later" in the feedback tool) whose "remind me on" date came: one row per item and date, so
+  // owners are reminded once (src/parked.js). Ops' own bookkeeping; the feedback database is only read.
+  // "Still valid?" checks (src/validity.js): the latest result per feedback item, so the daily job only re-checks items
+  // whose repository changed since. Ops' own bookkeeping.
+  `CREATE TABLE IF NOT EXISTS validity_checks (
+    feedback_id INTEGER PRIMARY KEY,
+    checked_at TEXT NOT NULL,
+    result TEXT NOT NULL,
+    summary TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS parked_reminders (
+    feedback_id INTEGER NOT NULL,
+    remind_on TEXT NOT NULL,
+    sent_at TEXT NOT NULL,
+    PRIMARY KEY (feedback_id, remind_on)
+  )`,
 ];
 
 // Columns added after the first release: [table, column, type]. All nullable.
@@ -403,6 +419,12 @@ export const ADDED_COLUMNS = [
   ['autofixes', 'feedback_closed_at', 'TEXT'],
   ['autofixes', 'feedback_closed_as', 'TEXT'],
   ['autofixes', 'feedback_sync_pending', 'TEXT'],
+  //   an owner's Implement (src/implement.js, owner's decision 4 Dec 2026): kind 'implement' (NULL = automatic triage),
+  //   brief = JSON { interpretation, goal, changes, done_when, answers } (no personal data; it goes into the GitHub issue),
+  //   progress_state = the last progress state the feedback item was told (queued | building | awaiting_approval | ...)
+  ['autofixes', 'kind', 'TEXT'],
+  ['autofixes', 'brief', 'TEXT'],
+  ['autofixes', 'progress_state', 'TEXT'],
   //   backups.table_stats  JSON { table: rows } of the dump, compared by the monthly restore drill
   ['backups', 'table_stats', 'TEXT'],
   //   incidents.issue_id   the issue opened for this incident (src/issues.js)

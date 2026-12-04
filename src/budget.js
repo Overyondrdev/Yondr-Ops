@@ -82,7 +82,7 @@ export async function loadBudget(db, settings, nowMs = Date.now()) {
     db.prepare('SELECT SUM(CASE WHEN unknown = 1 OR cost_usd IS NULL THEN ? ELSE cost_usd END) AS spent, COUNT(*) AS runs FROM autofix_costs WHERE month = ?')
       .bind(BUDGET.unknownRunUsd, month).first(),
     db.prepare('SELECT SUM(approved_extra_usd) AS extra FROM autofix_budget_approvals WHERE month = ?').bind(month).first(),
-    db.prepare("SELECT SUM(CASE WHEN status = 'fixing' THEN 1 ELSE 0 END) AS running, SUM(CASE WHEN status = 'queued' AND classification = 'objective' THEN 1 ELSE 0 END) AS queued FROM autofixes").first(),
+    db.prepare("SELECT SUM(CASE WHEN status = 'fixing' THEN 1 ELSE 0 END) AS running, SUM(CASE WHEN status = 'queued' AND (classification = 'objective' OR kind = 'implement') THEN 1 ELSE 0 END) AS queued FROM autofixes").first(),
   ]);
   return {
     ...computeBudget({ settings, spent: (costs && costs.spent) || 0, approvedExtra: (approvals && approvals.extra) || 0,

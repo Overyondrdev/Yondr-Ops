@@ -19,6 +19,7 @@ import { classify } from './classify.js';
 import { gh } from './github.js';
 import { getSettings } from './settings.js';
 import { CLOSED, feedbackStatusChange } from './feedbackloop.js';
+import { implementIssueBody, syncProgress } from './implement.js';
 
 const TYPES = ['bug', 'design', 'content', 'idea', 'question', 'praise', 'other'];
 const PRIORITIES = ['low', 'normal', 'high', 'critical'];
@@ -149,6 +150,11 @@ export async function triageFeedback(env, body, { nowMs = Date.now(), classifyFn
   }
   const now = new Date(nowMs).toISOString();
   const existing = await db.prepare('SELECT * FROM autofixes WHERE feedback_id = ? ORDER BY id DESC LIMIT 1').bind(item.feedback_id).first();
+  // An owner's Implement (src/implement.js) is the owner's decision: later edits of the item don't re-triage it.
+  if (existing && existing.kind === 'implement' && existing.status !== 'cancelled') {
+    await addEvent(db, existing.id, 'yondr-feedback', null, `Feedback changed (now ${item.type}, ${item.priority}). An owner chose Implement for it, so it is not triaged again.`);
+    return { status: 200, body: { ok: true, autofix: existing, decision: 'unchanged' } };
+  }
   if (existing && ENGAGED.has(existing.status)) {
     await addEvent(db, existing.id, 'yondr-feedback', null, `Feedback changed (now ${item.type}, ${item.priority}). The fix already under way is not changed.`);
     return { status: 200, body: { ok: true, autofix: existing, decision: 'unchanged' } };
@@ -195,13 +201,15 @@ export async function triageFeedback(env, body, { nowMs = Date.now(), classifyFn
   let started = false;
   if (d.start) started = await startFix(env, id, { settings, nowMs });
   const entry = await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(id).first();
+  // The feedback item shows where its fix stands (src/implement.js; never throws).
+  await syncProgress(env, entry);
   return { status: existing ? 200 : 201, body: { ok: true, autofix: entry, decision: d.status, started } };
 }
 
 // ------------------------------------------------------------------------------------------------- the GitHub issue
-const quote = (s) => String(s).split('\n').map((l) => `> ${l}`).join('\n');
+export const quote = (s) => String(s).split('\n').map((l) => `> ${l}`).join('\n');
 /** Markdown-safe user text: no HTML (so no fake markers), no @mentions (nobody gets pinged). */
-const safe = (s) => scrub(s).replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/@(?=[\w-])/g, '@​');
+export const safe = (s) => scrub(s).replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/@(?=[\w-])/g, '@​');
 
 export const GUARDRAILS = [
   'Fix ONLY the bug described here. Make the smallest change that fixes it; no refactors, no unrelated clean-ups.',
@@ -258,7 +266,9 @@ export async function startFix(env, id, { settings, nowMs = Date.now() } = {}) {
   const db = env.DB;
   settings = settings || await getSettings(db);
   const entry = await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(id).first();
-  if (!entry || entry.status !== 'queued' || entry.classification !== 'objective' || !settings.autofix_enabled) return false;
+  // Objective bugs (triage), or an owner's Implement of any item (src/implement.js).
+  const ownerRequest = !!entry && entry.kind === 'implement';
+  if (!entry || entry.status !== 'queued' || (entry.classification !== 'objective' && !ownerRequest) || !settings.autofix_enabled) return false;
   const target = AUTOFIX_TARGETS[entry.repo];
   if (!target || !target.workflow) return false;
   // Spending (src/budget.js): paused, or one more fix could pass the budget → stays queued.
@@ -282,7 +292,10 @@ export async function startFix(env, id, { settings, nowMs = Date.now() } = {}) {
   const item = itemOf(entry);
   let issue = null;
   try {
-    issue = await gh(env, 'POST', `/repos/${entry.repo}/issues`, { title: `Auto-fix: ${entry.title}`.slice(0, 250), body: issueBody(entry, item) });
+    let brief = null;
+    try { brief = entry.brief ? JSON.parse(entry.brief) : null; } catch { brief = null; }
+    const body = ownerRequest ? implementIssueBody(entry, item, brief) : issueBody(entry, item);
+    issue = await gh(env, 'POST', `/repos/${entry.repo}/issues`, { title: `Auto-fix: ${entry.title}`.slice(0, 250), body });
     // The label is added separately, so the workflow sees exactly one `labeled` event, from the ops account.
     const labels = ['autofix', ...(entry.severity === 'critical' ? ['autofix-critical'] : [])];
     await gh(env, 'POST', `/repos/${entry.repo}/issues/${issue.number}/labels`, { labels });
@@ -290,6 +303,7 @@ export async function startFix(env, id, { settings, nowMs = Date.now() } = {}) {
     await addEvent(db, id, 'yondr-ops', 'fixing', `Opened issue #${issue.number} (${issue.html_url}) with label ${labels.join(' + ')}: the repository's auto-fix workflow starts.`);
     const updated = await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(id).first();
     await alertFor(env, updated, 'autofix_started', settings, { detail: `Issue: ${issue.html_url}`, done: 'A GitHub issue was opened; Claude Code works on it in a pull request. Once the checks pass, the fix waits for an owner to approve it in Ops before it goes live.' });
+    await syncProgress(env, updated);
     return true;
   } catch (e) {
     const attempts = (entry.attempts || 0) + 1;
@@ -307,6 +321,7 @@ export async function startFix(env, id, { settings, nowMs = Date.now() } = {}) {
     }
     const updated = await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(id).first();
     await alertFor(env, updated, 'autofix_failed', settings, { detail: `Couldn't start the fix: ${e.message}` });
+    await syncProgress(env, updated);
     return false;
   }
 }
@@ -320,7 +335,7 @@ export async function processQueue(env, { nowMs = Date.now(), settings } = {}) {
   const budget = await loadBudget(db, settings, nowMs);
   if (budget.paused) return { skipped: 'paused: monthly budget' };
   let started = await startedSince(db, new Date(nowMs - 3_600_000).toISOString());
-  const { results } = await db.prepare(`SELECT id, severity FROM autofixes WHERE status = 'queued' AND classification = 'objective'
+  const { results } = await db.prepare(`SELECT id, severity FROM autofixes WHERE status = 'queued' AND (classification = 'objective' OR kind = 'implement')
     ORDER BY CASE severity WHEN 'critical' THEN 0 ELSE 1 END, created_at LIMIT ?`).bind(AUTOFIX.perRun * 3).all();
   const out = { started: 0, waiting: 0 };
   for (const r of results) {

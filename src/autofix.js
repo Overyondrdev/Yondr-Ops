@@ -7,6 +7,7 @@ import { ALLOWED_REPOS, DASHBOARD_URL } from './checks.js';
 import { openRevertPr, RevertRefused } from './github.js';
 import { notifyApproval } from './approval.js';
 import { syncFeedback } from './feedbackloop.js';
+import { syncProgress } from './implement.js';
 import { issueForAutofix } from './issues.js';
 import { getSettings } from './settings.js';
 
@@ -139,6 +140,8 @@ export async function ingestAutofix(env, body) {
     await db.prepare('UPDATE autofixes SET awaiting_at = ?, approval_reminded_at = NULL WHERE id = ?').bind(now, id).run();
   }
   const entry = await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(id).first();
+  // The feedback item shows where its fix stands (src/implement.js; never throws).
+  await syncProgress(env, entry);
   if ((!prev || prev.status !== entry.status) && entry.status === 'awaiting_approval') {
     await notifyApproval(env, entry, await getSettings(db));
     return { status: creating ? 201 : 200, body: { ok: true, autofix: entry } };

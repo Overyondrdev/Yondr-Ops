@@ -23,6 +23,7 @@ sign-in, hosts, Access, DNS or deploys.
 | `src/triage.js`, `src/classify.js` | Auto-fix triage (owner's rules: only objective bugs), Workers AI classifier, the GitHub issue |
 | `src/verify.js` | Auto-fix watch: PR backstop, deploy + site verification, automatic revert (own cron) |
 | `src/autofix.js`, `src/github.js` | Auto-fix log and one-click revert |
+| `src/implement.js`, `src/parked.js`, `src/validity.js` | An owner's Implement from the feedback tool (ambiguity questions, brief, forbidden areas, team issue, progress back to the item); reminders for parked (Later) feedback; the "Still valid?" check (git history + page source at main, conservative) |
 | `src/approval.js` | Owner approval of each fix: Approve and publish (auto-merge) / Reject, reminders, the awaiting backstop |
 | `src/feedbackloop.js` | Feedback ↔ auto-fix: closed/deleted feedback cancels or marks a fix (never acts on GitHub); verified/reverted/rejected updates the item through the feedback tool's API |
 | `src/budget.js` | Auto-fix spending (owner's rules: monthly budget, warnings, pause at 90 %, owner approval) |
@@ -47,7 +48,7 @@ sign-in, hosts, Access, DNS or deploys.
 | `test/` | `node --test`; `test/helpers.js` fakes D1 (`node:sqlite`), R2, the email binding and signs sessions |
 
 ## Rules
-- **Sign-in on everything** except `/brand/*`, `/robots.txt` and the four token endpoints. Pages → 302 to
+- **Sign-in on everything** except `/brand/*`, `/robots.txt` and the six token endpoints. Pages → 302 to
   `loginUrl(request)`, API → 401 JSON. Admins only (feedback tool's `admins` table; there is ONE admin list — never add
   a second), except the read-only staff **Status** page (`/status`, `GET /api/status/public`): any signed-in staff
   member, no technical detail. No Cloudflare Access fallback. `workers_dev` and `preview_urls` stay `false`.
@@ -83,7 +84,7 @@ sign-in, hosts, Access, DNS or deploys.
   use the fictional people allowed in `scripts/check.mjs`. `DEV_EMAIL` only in `.dev.vars`. No names or emails in
   revert commits/PRs either.
 - **Auto-fix** follows the owner's rules in `docs/OPERATIONS.md` §6.3 (README "Auto-fix"): only type bug, only
-  objective (unsure = subjective = a person), kill switch `autofix_enabled` respected everywhere, no personal data in
+  objective (unsure = subjective = a person) for automatic triage; only an owner's explicit Implement (`src/implement.js`) may send other items, through the same guardrails, budget and approval; kill switch `autofix_enabled` respected everywhere, no personal data in
   GitHub issues. **No fix goes live without an owner's approval in Ops** (`src/approval.js`; owners only, confirmed,
   audited; never auto-approve). Keep the tests in `test/triage.test.js`, `test/verify.test.js` and `test/approval.test.js`.
 - No runtime dependencies (ask first). `wrangler` is the only dev dependency. Plain JS.
