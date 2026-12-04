@@ -40,7 +40,7 @@ export function sourcePaths(repo, project, path) {
 
 /** Readable text from HTML/Astro source, near the section heading when there is one. Pure. */
 export function pageText(source, heading) {
-  const text = String(source || '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|---[\s\S]*?---/gi, ' ')
+  const text = String(source || '').replace(/<script\b[\s\S]*?<\/script[^>]*>|<style\b[\s\S]*?<\/style[^>]*>|---[\s\S]*?---/gi, ' ')
     .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
   if (heading) {
     const i = text.toLowerCase().indexOf(String(heading).toLowerCase());
