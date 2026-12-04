@@ -9,7 +9,7 @@
 // tool applies its own rules (only owners change owners, nobody removes themselves …). Ops never writes FEEDBACK_DB.
 // The call goes over the service binding FEEDBACK (Worker yondr-feedback: no public egress, no same-zone loop); without
 // the binding (tests, local) it falls back to a plain fetch of the public host. Every change is audited with the actor.
-// Other tools' roles are read-only here, with a "Manage in <tool>" link.
+// Other tools' roles are changed in People & roles (src/roles.js, owners), through each portal's own API.
 import { cleanEmail } from './issues.js';
 import { readOnly } from './readonly.js';
 import { TOOLS } from './checks.js';

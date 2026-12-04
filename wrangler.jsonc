@@ -30,10 +30,15 @@
     // holds nothing of value (personal data is dropped again straight after each drill).
     { "binding": "DRILL_DB", "database_name": "yondr-ops-restore-drill", "database_id": "456502b9-794b-4e3f-8263-b0f11f6868d4" }
   ],
-  // The feedback tool's Worker, for People & permissions: role changes go through ITS admin API with the signed-in
-  // person's own session (src/people.js). A service binding: no public egress, no same-zone fetch loop.
+  // The portals' Workers, for People & roles (src/roles.js) and People & permissions (src/people.js): role changes go
+  // through EACH PORTAL'S OWN API (GET/PUT /api/ops/roles) with the signed-in owner's own session; ops never writes
+  // their databases. Service bindings: no public egress, no same-zone fetch loop.
   "services": [
-    { "binding": "FEEDBACK", "service": "yondr-feedback" }
+    { "binding": "FEEDBACK", "service": "yondr-feedback" },
+    { "binding": "ROLES_ASSETS", "service": "yondr-asset-library" },
+    { "binding": "ROLES_ADS", "service": "yondr-ad-portal" },
+    { "binding": "ROLES_REQUESTS", "service": "yondr-marketing-requests" },
+    { "binding": "ROLES_CARDS", "service": "yondr-christmas-cards" }
   ],
   // The people directory of the sign-in Worker yondr-auth (KV `yondr-directory`): ops reads the sync status
   // (directory:meta) and names for the digest. READ ONLY by code (src/directory.js; scripts/check.mjs enforces it).

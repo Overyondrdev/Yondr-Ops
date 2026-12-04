@@ -18,6 +18,7 @@ import { commentIssue, createIssue, getIssue, issueFromFeedback, listIssues, upd
 import { keysReport, validateKey } from './keys.js';
 import { overview } from './overview.js';
 import { changeFeedbackAdmin, directory, reviewList, STALE_DAYS } from './people.js';
+import { changeRole, rolesOverview } from './roles.js';
 import { offsiteConfig, offsiteLine, offsiteStatus, runOffsite } from './offsite.js';
 import { maybeQuarterlyReview, nextReviewDate } from './review.js';
 import { publicStatus } from './status.js';
@@ -398,6 +399,16 @@ export async function handleApi(request, env, ctx, route, user) {
   }
   if (route === 'permissions/feedback-admins' && (m === 'POST' || m === 'DELETE')) {
     const r = await changeFeedbackAdmin(env, request, me, m, await body(request));
+    return json(r.body, r.status);
+  }
+  // People & roles (src/roles.js): every portal's roles, changed through each portal's own API. Owners only.
+  if (route === 'roles' && m === 'GET') {
+    if (!owner) return ownerOnly();
+    return json({ ...(await rolesOverview(env, request)), me: { email: me } });
+  }
+  if (route === 'roles' && m === 'PUT') {
+    if (!owner) return ownerOnly();
+    const r = await changeRole(env, request, me, await body(request));
     return json(r.body, r.status);
   }
   if (m === 'POST' && route === 'access-review/open') {
