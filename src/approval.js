@@ -15,6 +15,7 @@ import { DASHBOARD_URL } from './checks.js';
 import { enableAutoMerge, gh } from './github.js';
 import { issueForAutofix } from './issues.js';
 import { CLOSED, syncFeedback } from './feedbackloop.js';
+import { syncProgress } from './implement.js';
 import { getSettings } from './settings.js';
 
 const DAY = 86_400_000;
@@ -46,7 +47,7 @@ export function needsApproval(entry, pr, checks) {
 }
 
 /** The alert text for a fix that waits for approval: what bug, which page, the pull request and where to approve. */
-export function approvalAlert(entry, { reminder = false } = {}) {
+export function approvalAlert(entry, { reminder = false, change = null } = {}) {
   const item = itemOf(entry);
   const text = String(item.message || entry.title || '').replace(/\s+/g, ' ').trim();
   return {
@@ -54,6 +55,9 @@ export function approvalAlert(entry, { reminder = false } = {}) {
     detail: [
       `The bug: ${text.length > 400 ? text.slice(0, 397) + '…' : text}`,
       item.url ? `Page: ${item.url}` : null,
+      entry.kind === 'implement' ? 'Requested by an owner (Implement in the feedback tool).' : null,
+      change ? `The change: ${change.files} file${change.files === 1 ? '' : 's'}, +${change.additions} −${change.deletions}${change.names.length ? ` (${change.names.join(', ')})` : ''}.` : null,
+      change && change.files_url ? `See the change: ${change.files_url}` : null,
       reminder && entry.awaiting_at ? `Waiting since ${entry.awaiting_at.slice(0, 16).replace('T', ' ')} UTC.` : null,
       `Approve or reject it here: ${DASHBOARD_URL}/#autofix/${entry.id}`,
     ].filter(Boolean).join('\n'),
@@ -157,6 +161,7 @@ export async function approveAutofix(env, id, actor, { head_sha: seen, confirm_c
   await gh(env, 'POST', `/repos/${entry.repo}/issues/${n}/comments`, { body: `Approved by an owner in Yondr Ops (${DASHBOARD_URL}/#autofix/${id}) for commit ${sha.slice(0, 7)}.` })
     .catch((e) => console.error('approve comment failed', e.message));
   await audit(db, actor, 'autofix.approve', { id, pr: entry.pr_url, head_sha: sha, mode, ...(entry.feedback_closed_at ? { feedback_closed: entry.feedback_closed_as } : {}) });
+  await syncProgress(env, await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(id).first());
   return { status: 200, body: { ok: true, mode, merge_sha: mergeSha } };
 }
 
@@ -199,7 +204,14 @@ export async function rejectAutofix(env, id, actor, { reason } = {}) {
  * Returns true when an owner (or, with no owners known, anyone) got it.
  */
 export async function notifyApproval(env, entry, settings, { reminder = false, nowMs = Date.now() } = {}) {
-  const sent = await alertFor(env, entry, 'autofix_awaiting_approval', settings, { ...approvalAlert(entry, { reminder }), nowMs });
+  // The diff summary (files, +/− lines, the Files tab) in the alert itself, when GitHub answers; never blocks the alert.
+  let change = null;
+  if (env.GITHUB_TOKEN && prNumber(entry.pr_url)) {
+    const d = await approvalDetails(env, entry).catch(() => null);
+    if (d && d.pr) change = { files: d.pr.changed_files ?? d.pr.files.length, additions: d.pr.additions ?? 0, deletions: d.pr.deletions ?? 0,
+      names: d.pr.files.slice(0, 5).map((f) => f.filename), files_url: d.pr.files_url };
+  }
+  const sent = await alertFor(env, entry, 'autofix_awaiting_approval', settings, { ...approvalAlert(entry, { reminder, change }), nowMs });
   const to = (sent && sent.email) || [];
   const owners = await ownerEmails(env).catch(() => new Set());
   const reached = owners.size ? to.some((e) => owners.has(e)) : to.length > 0;

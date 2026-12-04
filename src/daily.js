@@ -7,7 +7,8 @@
 //   5. on Sundays: the encrypted offsite copy of the latest backups to the second Cloudflare account (src/offsite.js)
 //   6. on Mondays, BEFORE the backups (whose weekly digest includes it): the weekly ideas roll-up (src/ideas.js)
 //   7. the Usage snapshot: counts and durations per portal, read-only (src/usage.js)
-//   8. retention of ops' own bookkeeping: check_history (35 days), error stats (8 days)
+//   8. the "Still valid?" check of open feedback whose repository changed (src/validity.js; at most 8 a day)
+//   9. retention of ops' own bookkeeping: check_history (35 days), error stats (8 days)
 // Each step is independent: one failing doesn't stop the others.
 import { runBackups } from './backups.js';
 import { runDrills } from './drill.js';
@@ -20,6 +21,7 @@ import { ensureSchema } from './schema.js';
 import { getSettings } from './settings.js';
 import { pruneHistory } from './status.js';
 import { snapshotUsage } from './usage.js';
+import { dailyValidity } from './validity.js';
 
 /** The 1st of the month (UTC). Pure. */
 export const isDrillDay = (nowMs) => new Date(nowMs).getUTCDate() === 1;
@@ -36,6 +38,7 @@ export async function runDaily(env, { nowMs = Date.now(), backups = runBackups, 
   await step('keys', async () => { await seedKeys(env.DB, nowMs); return checkKeys(env, { nowMs, settings }); });
   await step('review', () => maybeQuarterlyReview(env, { nowMs, settings }));
   await step('usage', async () => { await snapshotUsage(env, { nowMs, trigger: 'daily' }); return true; });
+  await step('validity', () => dailyValidity(env, { nowMs }));
   await step('retention', async () => { await pruneHistory(env.DB, nowMs); await pruneErrors(env.DB, nowMs); return true; });
   return out;
 }

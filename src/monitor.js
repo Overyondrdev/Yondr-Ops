@@ -5,6 +5,7 @@ import { ACCESS, ACCESS_SEATS, BUILDS, DEEP, DIRECTORY, ERRORS, EXPECTED_INVENTO
 import { accessCheck, accessSeatsCheck, buildChecks, inventoryChecks, usageChecks } from './cloudflare.js';
 import { deepChecks } from './deep.js';
 import { maybeDailyDigest } from './digest.js';
+import { remindParked } from './parked.js';
 import { directoryCheck } from './directory.js';
 import { errorChecks } from './errors.js';
 import { evaluateGate, evaluatePublicSite } from './evaluate.js';
@@ -112,6 +113,8 @@ export async function runMonitor(env, { nowMs = Date.now(), force = false, probe
   }
   await recordHistory(db, results, nowMs).catch((e) => console.error('check history failed', e && e.stack));
   await maybeDailyDigest(env, settings, nowMs).catch((e) => console.error('digest failed', e && e.stack));
+  // Parked feedback whose "remind me on" date came (src/parked.js): owners are told once per item and date.
+  await remindParked(env, settings, nowMs).catch((e) => console.error('parked reminders failed', e && e.stack));
   await db.prepare('UPDATE runs SET finished_at = ?, ok = 1, summary = ? WHERE id = ?').bind(new Date().toISOString(), JSON.stringify(summary), run.id).run();
   return summary;
 }

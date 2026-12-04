@@ -192,6 +192,7 @@ pairs are listed in the Keys calendar (names only).
 | `autofix_budget_paused` | high | Spend reached the pause level (90 %): auto-fix paused until an owner approves more | **Owners always**, quiet hours ignored |
 | `autofix_budget_approved` | info | An owner approved more auto-fix spend for this month | **Owners always**, quiet hours ignored |
 | `feedback_critical` | high | Feedback marked critical (sent by the feedback tool via `/api/events`) | new people |
+| `feedback_later_due` | info | An owner parked feedback with **Later** and a "remind me on" date, and the day has come (`src/parked.js`, at the daily digest hour, once per item and date; the feedback database is only read) | owners (always) |
 | `daily_digest` | info | Every morning (first check after 08:00 UTC by default): open problems, incidents, backups, auto-fixes (and those waiting for an owner's approval), auto-fix spend this month and forecast, and a **Directory** line (people count; names of people added to or gone from the directory since the previous digest; names only in this email to admins, never in GitHub issues) | new people |
 | `error_rate` | warning / high | A Worker answered with server errors (5xx, handled ones included): ≥ 2 in 15 minutes whatever the traffic, a new one in two runs in a row, or > 2 % of ≥ 20 requests; high above 10 %. Says which site, since when, how many, when, the first line of the latest error (redacted) and links to the Errors page. **Staging Workers never send it** (the check still fails and shows) | **Owners always** (can't be switched off; their quiet hours hold it back) + new people |
 | `client_errors_spike` | warning | More than `client_errors_threshold` (default 20) browser errors in 15 minutes for one project (at most hourly per project) | opt-in |
@@ -532,7 +533,7 @@ Still **3 cron triggers** (Workers Free: 5 per account):
 ## APIs for other systems
 
 Server-to-server calls send the shared secret in **`X-Ops-Token: <OPS_INGEST_TOKEN>`** (at least 32 characters; a
-shorter or missing token disables these endpoints). No cookie, no CSRF header. The token opens only these four:
+shorter or missing token disables these endpoints). No cookie, no CSRF header. The token opens only these six:
 
 ### `POST /api/events` — raise an event
 
@@ -580,6 +581,22 @@ Workflow runs also report their **Claude API cost** here (every outcome: PR open
 `cost_usd` (number, US$, or `null`), `cost_unknown` (`true` when the cost couldn't be read: counted as $2.00) and
 `run_id` (`<run id>-<attempt>`; a repeated report of the same run is counted once). A bad cost never rejects the call;
 it is counted as unknown. See "Auto-fix → Spending".
+
+### `POST /api/autofix/implement` — an owner chose Implement in the feedback tool
+
+Sent by `yondr-feedback` when an **owner** clicks **Implement** on an item (its README "Owner decisions"). The same fields
+as `/api/autofix/feedback` (no personal data), plus `section?: { heading, trail }`, `answers?: [{ question, answer }]`,
+`note?`, `interpretation?`, `confirmed?`, `round?` (question rounds so far) and `mode?: "check" | "team"` (`reason?` with
+team). → `200 { state, message, questions?, interpretation?, round?, estimate: { usd, spent, budget, pause_at, paused, line },
+autofix_id?, issue_url?, started? }`, `401`, `422`. `state`: `questions` · `no_repo` · `no_workflow` · `forbidden` ·
+`needs_workflow_update` · `switched_off` · `queued` · `building` · `failed` · `under_way` · `with_team`. See "Auto-fix →
+Owner's Implement".
+
+### `POST /api/autofix/validity` — "Still valid?" for one feedback item (on demand)
+
+Sent by `yondr-feedback` when someone clicks **Check again** on an item. Same fields as `/api/autofix/feedback`, plus
+`created_at` and `section?`. → `200 { result: "fixed" | "changed" | "still_valid" | "cant_tell", summary, evidence: [..],
+checked_at, commits: [{ sha, date, message, url }], cancelled }`. See "Auto-fix → Still valid?".
 
 ### `GET /api/autofix/config`
 
@@ -708,12 +725,85 @@ Statuses: `rejected` (not a bug) · `triaged` (waits for a person) · `queued` �
 `awaiting_approval` (waits for an owner) · `approved` · `owner_rejected` · `checks_failed` · `merged` · `deployed` ·
 `verified` · `failed` · `reverted` · `cancelled` (the feedback item was closed or deleted before the fix started).
 
+### Owner's Implement (`src/implement.js`; owner's decision, 4 Dec 2026)
+
+> "as an owner I need the ability to have the system implement feedback from the feedback widget, deny feedback, leave it
+> for later, and reject feedback. The implementation needs to be seamless. If the feedback is ambiguous then the owner
+> should be prompted with questions t make it perfect."
+
+Automatic triage above still only ever acts on **objective bugs**. An owner's explicit **Implement** in the feedback
+admin can send **any** item (a design change, copy, an idea) to the same builder, with the same guardrails, budget and
+**owner approval**. Deny / Later / Reject live in the feedback tool (its README); Later and Rejected count as closed here
+(a queued fix is cancelled, one under way is marked), and **Later** dates come back as `feedback_later_due` reminders.
+
+```text
+owner clicks Implement (feedback admin) ─► POST /api/autofix/implement (X-Ops-Token)
+  1. a fix already under way ............................► under_way (its progress shows on the item)
+  2. ambiguity check (Workers AI, the classifier's model, temperature 0; at most 2 rounds):
+       not clear ......................................► questions: 1–4 short questions, multiple choice where possible,
+                                                           plus the AI's interpretation. No issue. The owner answers in the
+                                                           feedback admin; answers come back with the next call.
+       AI can't answer and nothing answered yet ........► two plain questions (what should change, how we know it's done)
+  3. project without a repository ......................► no_repo     ┐
+     repository without the auto-fix workflow .........► no_workflow │ "Send it to the team instead?" → mode "team":
+     needs a forbidden area (AI, or keywords without AI)► forbidden   │ a normal GitHub issue with the brief, no autofix
+     not an objective bug and the workflow doesn't read  │             │ label and no ops marker (an Ops issue when GitHub
+       the owner-request marker yet ...................► needs_workflow_update ┘ can't) → the item is Planned.
+  4. kill switch off ...................................► switched_off (told plainly; nothing queued)
+  5. budget (src/budget.js): paused / no room / 10 an hour ► queued (starts when spend allows or an owner approves more)
+  6. otherwise ........................................► startFix now: GitHub issue (line 1 the ops marker, line 2
+                                                           `<!-- yondr-ops:mode=implement -->`, the brief, the owner's answers,
+                                                           the report, the repo's forbidden areas) + label `autofix`
+                                                           → the workflow → PR → guard → awaiting_approval → owner's Approve
+                                                           and publish → merge → verify (or revert) → the item is Done
+```
+
+- **Brief** (`autofixes.brief`, JSON; also in the Auto-fixes entry): goal, changes, done-when checks, the
+  interpretation (confirmed or not), the owner's answers and note. Everything is redacted (`redact()`) and escaped
+  before it reaches GitHub; no names or emails (the repositories are public). The issue says "an owner", never who.
+- **Owner-request mode in the workflow**: a non-bug needs the repository's `autofix.yml` to read the marker on line 2
+  (its rule 7 otherwise stops at anything that isn't an objective bug). Ops reads the workflow file from GitHub
+  (`GITHUB_TOKEN`, cached an hour) and offers "Send it to the team" until it does. Objective bugs don't need it.
+- **Estimate**: about $2 a run (`BUDGET.estimateUsd`; most cost less) and this month's spend, shown on Implement.
+- **Progress back to the feedback item** (`syncProgress`, over the `FEEDBACK` binding, event `progress`, once per state):
+  `queued` → `building` (issue open, PR being made) → `awaiting_approval` → `publishing` (approved, merged, deploying) →
+  live (the existing `verified` event: Done). `failed` (the item becomes Planned: a person takes it), `cancelled`,
+  `with_team`. Sent for every fix linked to a feedback item; the 5-minute auto-fix run sends whatever was missed.
+- **Approval stays**: the alert `autofix_awaiting_approval` now carries the change summary (files, +/− lines, the
+  pull request's Files tab) and says when it is an owner's request; Approve and publish / Reject as before, owners only.
+  Preview URLs stay off (`preview_urls: false`), so the Files tab is the preview of the change.
+- Later edits of the feedback item never re-triage an owner's request (`decision: "unchanged"`).
+
+### Still valid? (`src/validity.js`; owner's decision, 4 Dec 2026)
+
+> "the tool needs to check that the feedback is still valid. Sometimes people will leave feedback and it might have been
+> implemented or changed before the feedback can be implemented. A Check needs to happen so we can know if it's still
+> valid or not. If it's clearly been fixed then the feedback listing needs to not be valid for review any longer"
+
+- **When**: before every owner's Implement (before any question), on demand (**Check again** on the item), and daily
+  (backup cron, `runDaily`) for open items (New, In review, Agreed, Planned, Later) whose repository has a commit on
+  `main` after the item was left or last checked: at most 8 a day, oldest check first (`validity_checks`).
+- **Evidence**, read server-side with `GITHUB_TOKEN`, never anyone's session (the sites need sign-in, so the page's source
+  at `main` stands in for the live page): commits on `main` since the item was left touching the page's source
+  (V1 `src/v1/pages/<page>.html`, V2 `src/pages/<page>.astro`; other repositories: the whole repository), the page's
+  current source text around the section, a verified auto-fix for the same item, other Done feedback on the same page.
+- **Result**: **Fixed** (clear evidence: a verified auto-fix for this item, or Workers AI saying fixed with confidence
+  ≥ 0.85 *and* a change to this page's source), **Changed** (the page changed, may no longer apply; AI unsure or down),
+  **Still valid** (no change since, or AI says the problem is still there), **Can't tell** (no repository, no token, an
+  error). With a one-line summary ("the heading now reads X; changed in #N on <date>"), up to 4 evidence points and the
+  time. Text is redacted before it reaches the model.
+- **Fixed** → Ops cancels a fix that hasn't started (`cancelled`, timeline note; never anything on GitHub) and the
+  feedback tool moves the item to **Already fixed** (out of review, never deleted, reopenable; the author gets a kind
+  note). Daily results go to the feedback tool as event `validity`; on demand and before Implement the answer comes back
+  directly. **Changed** and **Can't tell** stay in review, flagged for the owner; on Implement, Changed asks
+  "Implement anyway?" (`validity_ack`).
+
 ### Feedback loop (`src/feedbackloop.js`)
 
 The feedback item and its fix stay in step, both ways.
 
-**Feedback → Ops.** The feedback tool reports to `POST /api/autofix/feedback` when an item is closed (**Done** or
-**Won't do**, `reason: "status"`), deleted or withdrawn (`reason: "deleted"`, `status: "deleted"`), or reopened. The safe
+**Feedback → Ops.** The feedback tool reports to `POST /api/autofix/feedback` when an item is closed (**Done**,
+**Won't do**, **Later**, **Rejected** or **Already fixed**, `reason: "status"`), deleted or withdrawn (`reason: "deleted"`, `status: "deleted"`), or reopened. The safe
 rule (never merge, never revert, never close anything automatically):
 
 | The fix is | Item closed or deleted | Item reopened |
@@ -1000,7 +1090,7 @@ Only needed when the main account (or its backups) is unavailable.
 
 ## Security model
 
-- Yondr sign-in on every request except `/brand/*`, `/robots.txt` and the four token endpoints. Pages → 302 to
+- Yondr sign-in on every request except `/brand/*`, `/robots.txt` and the six token endpoints. Pages → 302 to
   `loginUrl(request)`, API → 401 JSON. No Cloudflare Access fallback. `workers_dev`/`preview_urls` false.
 - Admin role from the feedback tool's `admins` table on every API request; signed-in staff who aren't admins only get
   `GET /api/me` and `GET /api/status/public`. Owner-only: Settings, spend approval, rollback, restore drill on demand,

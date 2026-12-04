@@ -130,6 +130,23 @@ export const AUTOFIX_TARGETS = {
   'Overyondrdev/yondr-feedback': { workflow: false, worker: null, gates: ['gate:feedback-admin', 'gate:feedback-widget', 'gate:feedback-api'] },
   'Overyondrdev/yondr-ops': { workflow: false, worker: null, gates: [] },
 };
+// What the automatic builder may never change, in plain words, per repository with the workflows (the FORBIDDEN lists
+// in its autofix.yml / autofix-guard.yml, which enforce it). The owner's Implement check (src/implement.js) tells the
+// owner when a request needs one of these, and offers to send it to the team instead.
+export const FORBIDDEN_AREAS = {
+  'Overyondrdev/overyondr-website-v1': 'sign-in (auth/, any session check), the Worker and its routing (src/worker/), Cloudflare/Wrangler config, ' +
+    'GitHub workflows, dependencies (package.json), scripts/, migrations, security headers and redirects (public/_headers, public/_redirects), ' +
+    'the self-hosted Squarespace CSS, the Astro config, CLAUDE.md',
+  'Overyondrdev/overyondr-website-v2': 'sign-in and the Worker (worker/, any session check), Cloudflare/Wrangler config, GitHub workflows, ' +
+    'dependencies (package.json), scripts/, migrations, security headers and redirects (public/_headers, public/_redirects), ' +
+    'TypeScript/Prettier/Astro config, CLAUDE.md',
+};
+// Friendly names for the owner (src/implement.js).
+export const REPO_NAMES = {
+  'Overyondrdev/overyondr-website-v1': 'the website (V1 and the Dev Portal)', 'Overyondrdev/overyondr-website-v2': 'the website V2',
+  'Overyondrdev/digital-ads-portal': 'the ad library', 'Overyondrdev/asset-library': 'the Asset Library', 'Overyondrdev/christmass-cards': 'Christmas cards',
+  'Overyondrdev/marketing-request-portal': 'Marketing requests', 'Overyondrdev/yondr-feedback': 'the feedback tool', 'Overyondrdev/yondr-ops': 'Yondr Ops',
+};
 export const AUTOFIX = {
   verifyMinutes: 15,        // a live fix must stay clean this long before it counts as verified
   buildWaitMinutes: 45,     // no production build of the fix after this long = deploy not confirmed (site checks only)

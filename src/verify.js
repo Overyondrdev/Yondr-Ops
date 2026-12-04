@@ -21,6 +21,7 @@ import { ensureSchema } from './schema.js';
 import { getSettings } from './settings.js';
 import { processQueue } from './triage.js';
 import { runFeedbackLoop, syncFeedback } from './feedbackloop.js';
+import { sweepProgress } from './implement.js';
 
 const MIN = 60_000;
 const siteOf = (id) => (GATE.find((g) => g.id === id) || {}).site || id;
@@ -188,5 +189,7 @@ export async function runAutofix(env, { nowMs = Date.now() } = {}) {
   const deploys = await watchDeploys(env, { nowMs, settings }).catch((e) => { console.error('deploy watch failed', e && e.stack); return null; });
   // Feedback loop (src/feedbackloop.js): retry failed feedback updates; the feedback tool sends author emails that waited.
   const feedback = await runFeedbackLoop(env, { nowMs }).catch((e) => { console.error('feedback loop failed', e && e.stack); return null; });
-  return { watch, queue, budget, deploys, feedback };
+  // Progress the feedback items haven't heard yet (Queued → Building → Ready for your approval → Publishing): src/implement.js.
+  const progress = await sweepProgress(env, { nowMs }).catch((e) => { console.error('progress sweep failed', e && e.stack); return null; });
+  return { watch, queue, budget, deploys, feedback, progress };
 }

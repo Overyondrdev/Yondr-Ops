@@ -12,7 +12,7 @@
   var AF_STATUS = { queued: 'Queued', triaged: 'Triaged', fixing: 'Fixing', pr_open: 'PR open', awaiting_approval: 'Waiting for approval', approved: 'Approved',
     checks_failed: 'Checks failed', merged: 'Merged', deployed: 'Deployed', verified: 'Verified', failed: 'Failed', reverted: 'Reverted', rejected: 'Not a bug',
     owner_rejected: 'Rejected by owner', cancelled: 'Cancelled (feedback closed)' };
-  var FB_CLOSED = { done: 'Done', wont_do: 'Won’t do', deleted: 'deleted' };
+  var FB_CLOSED = { done: 'Done', wont_do: 'Won’t do', later: 'Later', rejected: 'Rejected', already_fixed: 'Already fixed', deleted: 'deleted' };
   var S = { me: null, view: 'overview', data: {}, drawer: null, afAll: false, issueFilter: { status: 'active' }, directory: null, paused: false, sub: null };
 
   // ------------------------------------------------------------- helpers
@@ -380,6 +380,7 @@
       return h('button', { type: 'button', class: 'row click', onclick: function () { openAutofix(a.id); } }, [
         h('span', { class: 'dot ' + (a.status === 'failed' || a.status === 'checks_failed' ? 'red' : a.status === 'reverted' || a.status === 'awaiting_approval' ? 'amber' : a.status === 'owner_rejected' ? 'grey' : 'green'), 'aria-hidden': 'true' }),
         h('div', {}, [h('div', { class: 't', text: '#' + a.id + ' ' + a.title }), h('div', { class: 'm' }, [h('span', { text: a.repo.replace('Overyondrdev/', '') }),
+          a.kind === 'implement' ? h('span', { text: 'Owner request' }) : null,
           a.classification ? h('span', { text: a.classification }) : null, a.feedback_id ? h('span', { text: 'Feedback #' + a.feedback_id }) : null, h('span', { text: 'Updated ' + ago(a.updated_at) })])]),
         h('div', { class: 'act' }, [afPill(a.status)]),
       ]);
@@ -441,6 +442,15 @@
   function openAutofixByFeedback(fid) {
     api('autofix/by-feedback/' + fid).then(function (r) { showAutofix(r.autofix); }).catch(fail);
   }
+  // An owner's Implement (README "Auto-fix" → "Owner's Implement"): the brief that went into the GitHub issue.
+  function briefOf(a) { try { return a.brief ? JSON.parse(a.brief) : null; } catch (e) { return null; } }
+  function briefLines(b) {
+    var out = [h('div', { text: b.goal || '' })];
+    (b.changes || []).forEach(function (c) { out.push(h('div', { class: 'small', text: '• ' + c })); });
+    if (b.done_when && b.done_when.length) out.push(h('div', { class: 'small muted', text: 'Done when: ' + b.done_when.join(' · ') }));
+    (b.answers || []).forEach(function (x) { out.push(h('div', { class: 'small muted', text: x.question + ' → ' + x.answer })); });
+    return out;
+  }
   function openAutofix(id) { api('autofix/' + id).then(function (r) { showAutofix(r.autofix); }).catch(fail); }
   function classifyButtons(a) {
     if (a.status !== 'queued' && a.status !== 'triaged') return null;
@@ -471,6 +481,9 @@
       var content = h('div', {}, [
         h('div', { class: 'links' }, [afPill(a.status)].concat(links)),
         h('dl', { class: 'kv' }, [h('dt', { text: 'Repository' }), h('dd', { text: a.repo }), h('dt', { text: 'Project' }), h('dd', { text: a.project || '—' }),
+          a.kind === 'implement' ? h('dt', { text: 'Requested' }) : null,
+          a.kind === 'implement' ? h('dd', { text: 'By an owner: Implement in the feedback tool (any type of feedback; owner\u2019s decision 4 Dec 2026). The owner still approves the change here before it goes live.' }) : null,
+          briefOf(a) ? h('dt', { text: 'Brief' }) : null, briefOf(a) ? h('dd', {}, briefLines(briefOf(a))) : null,
           h('dt', { text: 'Classification' }), h('dd', { text: (a.classification || '—') + (a.classified_by ? ' (' + (a.classified_by === 'ai' ? 'Workers AI' : a.classified_by) + ')' : '') + (a.classification_reason ? ': ' + a.classification_reason : '') }),
           a.verify_detail ? h('dt', { text: 'Verification' }) : null, a.verify_detail ? h('dd', { text: a.verify_detail }) : null,
           h('dt', { text: 'Severity' }), h('dd', { text: a.severity || '—' }), h('dt', { text: 'Created' }), h('dd', { text: when(a.created_at) }),

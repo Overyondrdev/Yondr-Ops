@@ -4,7 +4,8 @@
 //   /roles              People & roles (owners; the same app, #roles)
 //   /status             the staff status page (any signed-in @overyondr.com person; same app, read-only view)
 //   /api/*              the dashboard API (admins; staff only GET /api/me and GET /api/status/public; CSRF in ./http.js)
-//   POST /api/events, POST /api/autofix/events, POST /api/autofix/feedback, GET /api/autofix/config
+//   POST /api/events, POST /api/autofix/events, POST /api/autofix/feedback, POST /api/autofix/implement,
+//                       POST /api/autofix/validity, GET /api/autofix/config
 //                       server-to-server, authenticated by the X-Ops-Token header (./ingest.js)
 //   /brand/*, /robots.txt  public static files
 // Cron: every 5 minutes → monitoring (./monitor.js); 2 minutes later, every 5 minutes → auto-fix queue, watch,
@@ -22,6 +23,8 @@ import { hasIngestToken, ingestEvent, TOKEN_ROUTES } from './ingest.js';
 import { touchSeen } from './people.js';
 import { runMonitor } from './monitor.js';
 import { triageFeedback } from './triage.js';
+import { implementRequest } from './implement.js';
+import { validityRequest } from './validity.js';
 import { runAutofix } from './verify.js';
 import { ensureSchema, ensureSchemaSoft } from './schema.js';
 import { retryRead } from './resilience.js';
@@ -85,6 +88,8 @@ async function tokenRoute(request, env, key) {
   const r = key === 'POST /api/events' && b && b.type === 'client_errors' ? await ingestClientErrors(env, b)
     : key === 'POST /api/events' ? await ingestEvent(env, b)
     : key === 'POST /api/autofix/feedback' ? await triageFeedback(env, b)
+    : key === 'POST /api/autofix/implement' ? await implementRequest(env, b)
+    : key === 'POST /api/autofix/validity' ? await validityRequest(env, b)
     : await ingestAutofix(env, b);
   return json(r.body, r.status);
 }
