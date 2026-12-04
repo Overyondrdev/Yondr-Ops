@@ -175,6 +175,32 @@ test('deep checks: token endpoint 200 = fine, 500 twice = site down (high), no t
   assert.equal((await deepChecks(env, Date.now(), { retryMs: 0, fetchFn: async () => OK() })).find((r) => r.id === 'db:yondr-christmas-cards').ok, null);
 });
 
+test('deep checks: the ad library, marketing requests and cards answer through their own Worker (GET /api/ops/health)', async () => {
+  const want = { 'deep:ads': ['ADS_OPS_HEALTH_TOKEN', 'https://ads.overyondrdev.com/api/ops/health'],
+    'deep:requests': ['REQUESTS_OPS_HEALTH_TOKEN', 'https://requests.overyondrdev.com/api/ops/health'],
+    'deep:cards': ['CARDS_OPS_HEALTH_TOKEN', 'https://cards.overyondrdev.com/api/ops/health'] };
+  const e = { ...env };
+  for (const [, [token]] of Object.entries(want)) delete e[token];
+  const none = await deepChecks(e, Date.now(), { retryMs: 0, fetchFn: async () => { throw new Error('must not be called without a token'); } });
+  for (const [id, [token]] of Object.entries(want)) {
+    const r = none.find((x) => x.id === id);
+    assert.equal(r.ok, null, `${id}: not checked without ${token}`);
+    assert.match(r.detail, new RegExp(token));
+  }
+  for (const [id, [token]] of Object.entries(want)) e[token] = `${id}-token`;
+  const seen = {};
+  const good = await deepChecks(e, Date.now(), { retryMs: 0, fetchFn: async (url, init) => { seen[url] = init.headers['x-ops-token']; return OK(); } });
+  for (const [id, [, url]] of Object.entries(want)) {
+    assert.equal(good.find((x) => x.id === id).ok, true, id);
+    assert.equal(seen[url], `${id}-token`, `${id} sends its own token`);
+  }
+  const down = await deepChecks(e, Date.now(), { retryMs: 0, fetchFn: async (url) => new Response('{}', { status: url.includes('cards') ? 401 : 200 }) });
+  const c = down.find((x) => x.id === 'deep:cards');
+  assert.equal(c.ok, false);
+  assert.equal(c.event, 'site_down');
+  assert.match(c.detail, /answered 401/);
+});
+
 test('deep:feedback: the 5-minute call to the feedback tool is recorded and judged; a stale answer is "not checked"', async () => {
   const T = Date.now();
   env.FEEDBACK = { fetch: async () => Response.json({ ok: true, sent: 0 }) };

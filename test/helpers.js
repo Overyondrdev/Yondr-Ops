@@ -116,7 +116,7 @@ export function probes(overrides = {}) {
     if (url === 'https://cards.overyondrdev.com/') return { status: 302, location: 'https://cards.overyondrdev.com/auth' };
     if (url === 'https://staging-cards.overyondrdev.com/') return { status: 302, location: 'https://staging-cards.overyondrdev.com/auth' };
     if (url === 'https://auth.overyondrdev.com/login' || url.endsWith('/widget.js')) return { status: 200 };
-    if (url.endsWith('/api/me')) return { status: 401 };
+    if (url.endsWith('/api/me') || url === 'https://auth.overyondrdev.com/api/people') return { status: 401 };
     if (url === 'https://overyondr.com/') return { status: 301, location: 'https://www.overyondr.com/', server: 'Squarespace' };
     return { status: 302, location: 'https://auth.overyondrdev.com/login?return=x' };
   };

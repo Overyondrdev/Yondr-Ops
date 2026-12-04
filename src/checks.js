@@ -36,6 +36,10 @@ export const GATE = [
   { id: 'gate:auth', site: 'Sign-in page', url: 'https://auth.overyondrdev.com/login', expect: { status: 200 }, public: true },
   { id: 'gate:feedback-widget', site: 'Feedback widget', url: 'https://feedback.overyondrdev.com/widget.js', expect: { status: 200 }, public: true },
   { id: 'gate:feedback-api', site: 'Feedback API', url: 'https://feedback.overyondrdev.com/api/me', expect: { status: 401 } },
+  // The people directory (yondr-auth, read by the shared picker): signed out it must never answer with names.
+  { id: 'gate:auth-directory', site: 'People directory', url: 'https://auth.overyondrdev.com/api/people', expect: { status: 401 } },
+  // Ops' own dashboard (its own Worker): signed out it must still demand the Yondr sign-in.
+  { id: 'gate:ops', site: 'Yondr Ops', url: 'https://ops.overyondrdev.com/', expect: 'login' },
 ];
 
 // Hosts that must be listed in the Access Bypass application (they check the Yondr sign-in themselves).
@@ -152,7 +156,7 @@ export const WORKERS = [
   { worker: 'overyondr-website-v1', label: 'Website (portal, V1)', gates: ['gate:portal', 'gate:www', 'gate:v1'] },
   { worker: 'overyondr-website-v2', label: 'Website V2', gates: ['gate:v2'] },
   { worker: 'yondr-feedback', label: 'Feedback tool', gates: ['gate:feedback-admin', 'gate:feedback-widget', 'gate:feedback-api'] },
-  { worker: 'yondr-auth', label: 'Sign-in', gates: ['gate:auth'] },
+  { worker: 'yondr-auth', label: 'Sign-in', gates: ['gate:auth', 'gate:auth-directory'] },
   { worker: 'yondr-ad-portal', label: 'Ad library', gates: ['gate:ads'] },
   { worker: 'yondr-asset-library', label: 'Asset Library', gates: ['gate:assets'] },
   { worker: 'yondr-christmas-cards', label: 'Christmas cards', gates: ['gate:cards'] },
@@ -163,7 +167,7 @@ export const WORKERS = [
   { worker: 'yondr-ad-portal-staging', label: 'Ad library (staging)', gates: ['gate:staging-ads'], staging: true },
   { worker: 'yondr-asset-library-staging', label: 'Asset Library (staging)', gates: ['gate:staging-assets'], staging: true },
   { worker: 'yondr-feedback-staging', label: 'Feedback tool (staging)', gates: ['gate:staging-feedback'], staging: true },
-  { worker: 'yondr-ops', label: 'Yondr Ops', gates: [] },
+  { worker: 'yondr-ops', label: 'Yondr Ops', gates: ['gate:ops'] },
 ];
 export const workerOf = (name) => WORKERS.find((w) => w.worker === name) || null;
 /** Staging twins hold fictional data: their checks run and show on the dashboard, but never page anyone. */
@@ -182,6 +186,10 @@ export const isStagingCheck = (id) => /^gate:staging-/.test(String(id || ''));
 // ---------------------------------------------------------------------------------------------------------------
 export const DEEP = { every: 5, timeoutMs: 5000, staleMinutes: 15, checks: [
   { id: 'deep:assets', site: 'Asset Library (database via the Worker)', kind: 'endpoint', url: 'https://assets.overyondrdev.com/api/ops/usage', token: 'ASSETS_OPS_READ_TOKEN' },
+  // GET /api/ops/health: token-only, one read of the main table, { ok, db_ms } only (each repository's README "Sign-in").
+  { id: 'deep:ads', site: 'Ad library (database via the Worker)', kind: 'endpoint', url: 'https://ads.overyondrdev.com/api/ops/health', token: 'ADS_OPS_HEALTH_TOKEN' },
+  { id: 'deep:requests', site: 'Marketing requests (database via the Worker)', kind: 'endpoint', url: 'https://requests.overyondrdev.com/api/ops/health', token: 'REQUESTS_OPS_HEALTH_TOKEN' },
+  { id: 'deep:cards', site: 'Christmas cards (database via the Worker)', kind: 'endpoint', url: 'https://cards.overyondrdev.com/api/ops/health', token: 'CARDS_OPS_HEALTH_TOKEN' },
   { id: 'deep:feedback', site: 'Feedback tool (database via the Worker)', kind: 'feedback' },
   { id: 'db:yondr-feedback', site: 'Feedback tool database', kind: 'd1', binding: 'FEEDBACK_DB' },
   { id: 'db:yondr-ad-portal-db', site: 'Ad library database', kind: 'd1', binding: 'ADS_DB' },
@@ -210,11 +218,15 @@ export const DEPLOY_WATCH = { watchMinutes: 15, baselineMinutes: 60, minRequests
 
 // Secrets each Worker needs (names only; Overview "setup gaps", read with GET .../workers/scripts/<name>/settings).
 export const EXPECTED_SECRETS = {
-  'yondr-ops': ['CF_API_TOKEN', 'CF_DEPLOY_TOKEN', 'GITHUB_TOKEN', 'OPS_INGEST_TOKEN', 'RESEND_API_KEY', 'ASSETS_OPS_READ_TOKEN'],
-  // The same random value as ASSETS_OPS_READ_TOKEN in yondr-ops: the deep check deep:assets (README "Deep health checks").
+  'yondr-ops': ['CF_API_TOKEN', 'CF_DEPLOY_TOKEN', 'GITHUB_TOKEN', 'OPS_INGEST_TOKEN', 'RESEND_API_KEY', 'ASSETS_OPS_READ_TOKEN',
+    'ADS_OPS_HEALTH_TOKEN', 'REQUESTS_OPS_HEALTH_TOKEN', 'CARDS_OPS_HEALTH_TOKEN'],
+  // Each the same random value as its pair in yondr-ops (ASSETS_OPS_READ_TOKEN, ADS_/REQUESTS_/CARDS_OPS_HEALTH_TOKEN):
+  // the deep checks deep:assets, deep:ads, deep:requests, deep:cards (README "Deep health checks").
   'yondr-asset-library': ['OPS_READ_TOKEN'],
+  'yondr-ad-portal': ['OPS_HEALTH_TOKEN'],
+  'yondr-marketing-requests': ['OPS_HEALTH_TOKEN'],
   'yondr-feedback': ['OPS_INGEST_TOKEN'],
-  'yondr-christmas-cards': ['RESEND_API_KEY'],
+  'yondr-christmas-cards': ['RESEND_API_KEY', 'OPS_HEALTH_TOKEN'],
   'yondr-marketing-requests-staging': ['STAGING_TEST_PRIVATE_JWK'],
   'yondr-christmas-cards-staging': ['STAGING_TEST_PRIVATE_JWK', 'STAGING_OWNER_EMAILS'],
   'yondr-ad-portal-staging': ['STAGING_TEST_PRIVATE_JWK'],

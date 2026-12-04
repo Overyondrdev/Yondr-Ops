@@ -96,11 +96,12 @@ Every 5 minutes (cron `*/5 * * * *`), as a signed-out visitor, without following
 
 | Check | Fine when | Otherwise |
 | --- | --- | --- |
-| `overyondrdev.com`, `www.`, `v1.`, `v2.`, `ads.`, `assets.`, `requests.`, `staging-requests.`, `staging-ads.`, `staging-assets.` and `staging-feedback./admin` (the Marketing Requests, Ad library, Asset Library and Feedback tool staging twins), `feedback./admin` | 302 to `https://auth.overyondrdev.com/login?…` | 200 = **site exposed** (critical); 5xx/timeout = **site down** (critical, after one retry); Access login = warning (costs seats); anything else = site down (high) |
+| `overyondrdev.com`, `www.`, `v1.`, `v2.`, `ads.`, `assets.`, `requests.`, `staging-requests.`, `staging-ads.`, `staging-assets.` and `staging-feedback./admin` (the Marketing Requests, Ad library, Asset Library and Feedback tool staging twins), `feedback./admin`, `ops.` (this dashboard, `gate:ops`) | 302 to `https://auth.overyondrdev.com/login?…` | 200 = **site exposed** (critical); 5xx/timeout = **site down** (critical, after one retry); Access login = warning (costs seats); anything else = site down (high) |
 | `cards.`, `staging-cards.` (the Christmas cards staging twin) | redirect to its own `/auth` | same |
 | `auth.overyondrdev.com/login` | 200 | site down |
 | `feedback./widget.js` | 200 | site down |
 | `feedback./api/me` | 401 | 200 = site exposed |
+| `auth./api/people` (the people directory, `gate:auth-directory`) | 401 | 200 = site exposed (names and emails to the public) |
 | `overyondr.com` | 301 to `www.overyondr.com`, served by Squarespace | warning "overyondr.com has changed" (nothing may change it before the cutover) |
 
 Hourly, without a token: **`directory:sync`**, the people directory of the sign-in Worker (KV `yondr-directory`,
@@ -150,13 +151,17 @@ counts. A failure = **site down (high)**: owners always get it.
 
 | Check | How | Needs |
 | --- | --- | --- |
-| `deep:assets` | `GET https://assets.overyondrdev.com/api/ops/usage` with `X-Ops-Token`: runs in the Asset Library Worker and reads its D1 (no personal data); 200 = fine | The secret **`OPS_READ_TOKEN`** on `yondr-asset-library` and the same value as **`ASSETS_OPS_READ_TOKEN`** on `yondr-ops` (owner; not set yet). Without them: "not checked", no alert |
+| `deep:assets` | `GET https://assets.overyondrdev.com/api/ops/usage` with `X-Ops-Token`: runs in the Asset Library Worker and reads its D1 (no personal data); 200 = fine | The secret **`OPS_READ_TOKEN`** on `yondr-asset-library` and the same value as **`ASSETS_OPS_READ_TOKEN`** on `yondr-ops` (set December 2026). Without them: "not checked", no alert |
+| `deep:ads`, `deep:requests`, `deep:cards` | `GET https://<ads\|requests\|cards>.overyondrdev.com/api/ops/health` with `X-Ops-Token`: runs in the portal's own Worker, reads one row of its main table (`ads`, `requests`, `clients`) and answers `{ ok, db_ms }` only (no personal data); 200 = fine. Without the right token the portal answers 401 | The Worker secret **`OPS_HEALTH_TOKEN`** on `yondr-ad-portal`, `yondr-marketing-requests` and `yondr-christmas-cards`, each with the same random value as **`ADS_OPS_HEALTH_TOKEN`**, **`REQUESTS_OPS_HEALTH_TOKEN`**, **`CARDS_OPS_HEALTH_TOKEN`** on `yondr-ops` (one value per pair). Set December 2026. Without them: "not checked", no alert |
 | `deep:feedback` | The answer to `POST /api/ops/notify`, which the auto-fix run already sends to the feedback tool every 5 minutes over the `FEEDBACK` binding with `OPS_INGEST_TOKEN` (`src/feedbackloop.js` records it); its handler reads the feedback D1. 200 = fine; no answer for 15 minutes = "not checked" | nothing new |
 | `db:yondr-feedback`, `db:yondr-ad-portal-db`, `db:yondr-asset-library`, `db:yondr-marketing-requests-db`, `db:yondr-christmas-cards` | `SELECT 1` through Ops' own **read-only** bindings (`readOnly()`): the database itself answers | nothing new |
 
-Not covered yet (the portal's own Worker reading its database): the Ad library, Marketing requests and Christmas
-cards have no token-only read endpoint. Each needs a small `GET /api/ops/health` (token-only, one `SELECT`, no
-personal data) plus a shared read token (a new secret on both Workers), then one line in `DEEP.checks`.
+Every portal is now checked through its own Worker (`deep:*`) and directly (`db:*`). **Rotating a token pair**:
+`T=$(openssl rand -hex 32)`, then `printf %s "$T" | npx wrangler secret put OPS_HEALTH_TOKEN --name <portal Worker>` and
+`printf %s "$T" | npx wrangler secret put <PAIR>_OPS_HEALTH_TOKEN --name yondr-ops` (for the Asset Library:
+`OPS_READ_TOKEN` / `ASSETS_OPS_READ_TOKEN`), `unset T`. Never print or store the value. Between the two commands the
+check fails for up to one run (a `site_down` alert is possible: set the second secret straight after the first). The
+pairs are listed in the Keys calendar (names only).
 
 **Adding a site** is one line in `GATE` in `src/checks.js` (plus its Worker name in `EXPECTED_INVENTORY`, and in
 `BUILDS` if it deploys with Workers Builds). Keep each check's `id` stable: history, mutes and incidents hang off it.
@@ -982,7 +987,8 @@ Set each with `npx wrangler secret put NAME` (or dashboard → Workers → yondr
 | `CF_DEPLOY_TOKEN` | **Roll back** only | A **separate** user API token, account `3fac6c19…8085` only, *Account · Workers Scripts: Edit*. Only owners can use it (rollback button). Without it rollback is unavailable and the button says so. Set an expiry and put it in the Keys calendar |
 | `GITHUB_TOKEN` | One-click and automatic revert; auto-fix issues; pull-request backstop | Fine-grained personal access token of the **ops GitHub account** ("Auto-fix" → Setup; or a GitHub App token), resource owner **Overyondrdev**, *Only select repositories*: the ones in `ALLOWED_REPOS`. Repository permissions: **Contents: Read and write**, **Pull requests: Read and write**, **Issues: Read and write** (labels), Metadata: Read (automatic). For auto-merge, enable *Settings → General → Allow auto-merge* in each repo. Expiry ≤ 1 year: calendar it |
 | `OPS_INGEST_TOKEN` | `/api/events`, `/api/autofix/*` | Random, ≥ 32 characters: `openssl rand -hex 32`. The same value goes to the feedback tool (Worker secret) and GitHub Actions (org secret) |
-| `ASSETS_OPS_READ_TOKEN` | Deep check `deep:assets` (optional; owner sets it, not yet set) | Random, ≥ 32 characters: `openssl rand -hex 32`. The **same value** goes to the Asset Library as its `OPS_READ_TOKEN` secret (asset-library README). Read-only, usage numbers only, no personal data. Without it `deep:assets` shows "not checked" and Overview lists it under setup gaps |
+| `ADS_OPS_HEALTH_TOKEN`, `REQUESTS_OPS_HEALTH_TOKEN`, `CARDS_OPS_HEALTH_TOKEN` | Deep checks `deep:ads`, `deep:requests`, `deep:cards` | Random, ≥ 32 characters: `openssl rand -hex 32`, **one value per pair**: the same value goes to `yondr-ad-portal`, `yondr-marketing-requests` and `yondr-christmas-cards` respectively as their `OPS_HEALTH_TOKEN` secret ("Deep health checks" → rotating). Opens only `GET /api/ops/health` (`{ ok, db_ms }`, no personal data). Without one, its check shows "not checked" and Overview lists it under setup gaps |
+| `ASSETS_OPS_READ_TOKEN` | Deep check `deep:assets` | Random, ≥ 32 characters: `openssl rand -hex 32`. The **same value** goes to the Asset Library as its `OPS_READ_TOKEN` secret (asset-library README). Read-only, usage numbers only, no personal data. Without it `deep:assets` shows "not checked" and Overview lists it under setup gaps |
 | `RESEND_API_KEY` | `resend` transport only | Resend → API Keys → *Sending access*, domain `overyondrdev.com` |
 | `SLACK_WEBHOOK_<NAME>` | Slack alerts | Slack → Apps → Incoming Webhooks → Add to channel → copy URL. One secret per channel, e.g. `SLACK_WEBHOOK_OPS` |
 | `OFFSITE_R2_ACCESS_KEY_ID`, `OFFSITE_R2_SECRET_ACCESS_KEY` | Offsite copy | R2 API token in the **second** Cloudflare account (`daaee4f6…348c`), **Object Read & Write**, bucket `yondr-backups-offsite` only ("Offsite copy" → Setting it up). Expiry ≤ 1 year: calendar it |
