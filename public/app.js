@@ -4,7 +4,7 @@
   var app = document.getElementById('app');
   // Left navigation (admins). 'incidents' is reachable from Overview and Sites & checks (and alert links).
   var VIEWS = [['overview', 'Overview'], ['issues', 'Issues'], ['usage', 'Usage'], ['ideas', 'Ideas'], ['status', 'Status'], ['checks', 'Sites & checks'], ['errors', 'Errors'], ['deploys', 'Deploys'],
-    ['autofix', 'Auto-fixes'], ['backups', 'Backups'], ['people', 'People & permissions'], ['keys', 'Keys'], ['alerts', 'Alerts'], ['settings', 'Settings'], ['audit', 'Audit log']];
+    ['autofix', 'Auto-fixes'], ['backups', 'Backups'], ['roles', 'People & roles'], ['people', 'People & permissions'], ['keys', 'Keys'], ['alerts', 'Alerts'], ['settings', 'Settings'], ['audit', 'Audit log']];
   var PRIO = { low: 'Low', normal: 'Normal', high: 'High', critical: 'Critical' };
   var ISSUE_ST = { open: 'Open', in_progress: 'In progress', blocked: 'Blocked', resolved: 'Resolved', wont_fix: 'Won\'t fix' };
   var SOURCES = { manual: 'Manual', incident: 'Incident', feedback: 'Feedback', autofix: 'Auto-fix', deploy: 'Deploy', security: 'Security', idea: 'Idea' };
@@ -96,7 +96,8 @@
   function go(view) { S.view = view; S.sub = null; history.replaceState(null, '', '#' + view); load().then(function () { var m = document.getElementById('main'); if (m) m.focus(); }); }
   function isStaff() { return S.me && !S.me.role; }
   function shell(content) {
-    var items = isStaff() ? [['status', 'Status']] : VIEWS;
+    // People & roles is for owners only (the server refuses everyone else too).
+    var items = isStaff() ? [['status', 'Status']] : VIEWS.filter(function (v) { return v[0] !== 'roles' || isOwner(); });
     var nav = h('nav', { class: 'nav', id: 'nav', 'aria-label': 'Sections' }, items.map(function (v) {
       return h('a', { href: '#' + v[0], 'aria-current': S.view === v[0] ? 'page' : false, onclick: function (e) { e.preventDefault(); side.classList.remove('open'); menu.setAttribute('aria-expanded', 'false'); go(v[0]); } }, [v[1]]);
     }));
@@ -973,7 +974,107 @@
         h('dt', { text: 'Gets alerts' }), h('dd', { text: p.alerts ? 'yes (Alerts page)' : 'no' }), h('dt', { text: 'Has issues assigned' }), h('dd', { text: p.assignee ? 'yes' : 'no' })]),
       h('h3', { class: 'group', text: 'Remove from all tools (checklist)' }),
       h('ul', { class: 'plain checklist' }, rows),
-      h('p', { class: 'small muted', text: 'Only Feedback & Ops roles can be changed from here. Also remove them from alerts (Alerts) and reassign their open issues.' })]));
+      h('p', { class: 'small muted', text: 'Owners change every portal\u2019s roles in People & roles. Also remove them from alerts (Alerts) and reassign their open issues.' })]));
+  }
+
+
+  // ------------------------------------------------------------- People & roles (owners)
+  // One table: everyone with a role in any portal, a column per portal. Each change goes to THAT portal's own API
+  // (through ops, with your own sign-in), so each portal's rules apply; a portal that can't be reached or refuses shows
+  // its reason in plain words in its column or cell, and the other columns keep working (src/roles.js).
+  function viewRoles(d) {
+    S.roles = d;
+    S.rolesExtra = S.rolesExtra || [];
+    var f = S.rolesFilter || (S.rolesFilter = { q: '', portal: '' });
+    var portals = d.portals;
+    var shown = portals.filter(function (p) { return !f.portal || p.id === f.portal; });
+    var people = d.people.slice();
+    S.rolesExtra.forEach(function (e) { if (!people.some(function (p) { return p.email === e.email; })) people.unshift(e); });
+    var q = f.q.trim().toLowerCase();
+    var rows = people.filter(function (p) {
+      if (q && (p.name || '').toLowerCase().indexOf(q) < 0 && p.email.indexOf(q) < 0) return false;
+      if (f.portal && !p.roles[f.portal] && !p.added) return false;
+      return true;
+    }).map(function (p) { return roleRow(p, shown); });
+
+    var search = h('input', { class: 'input', type: 'search', value: f.q, placeholder: 'Name or email', autocomplete: 'off', oninput: function () { f.q = search.value; redraw(); } });
+    var portalSel = select([['', 'All portals']].concat(portals.map(function (p) { return [p.id, p.label]; })), f.portal);
+    portalSel.onchange = function () { f.portal = portalSel.value; redraw(); };
+    var who = h('input', { class: 'input', type: 'email', 'data-people': true, autocomplete: 'off', placeholder: 'Type a name or email' });
+    var add = h('form', { class: 'card filters', onsubmit: function (e) {
+      e.preventDefault();
+      var email = String(who.value || '').trim().toLowerCase();
+      if (!/^[^@\s]+@overyondr\.com$/.test(email)) { toast('Pick a colleague from the Yondr directory (an @overyondr.com address).'); return; }
+      if (!people.some(function (p) { return p.email === email; })) S.rolesExtra.push({ email: email, name: who.dataset.name || null, roles: {}, added: true });
+      f.q = email; redraw();
+    } }, [h('div', { class: 'inline' }, [
+      field('r-q', 'Search', search), field('r-portal', 'Portal', portalSel),
+      field('r-add', 'Add a person', who), h('button', { type: 'submit', class: 'btn primary' }, ['Add person'])])]);
+    who.addEventListener('people:select', function (e) { if (e.detail && e.detail.name) who.dataset.name = e.detail.name; });
+
+    var down = portals.filter(function (p) { return !p.ok; });
+    var hints = h('details', { class: 'card rules' }, [h('summary', { text: 'Each portal’s rules' }),
+      h('ul', { class: 'plain small' }, portals.map(function (p) { return h('li', {}, [h('b', { text: p.label + ': ' }), p.ok ? p.hint : h('span', { class: 'muted', text: p.error })]); }))]);
+    var headers = ['Person'].concat(shown.map(function (p) { return p.label; }));
+    return h('div', {}, [head('People & roles', 'Everyone’s role in every portal. Each change is made by that portal, with your sign-in, under its own rules, and logged there and in the audit log.'),
+      add].concat(down.map(function (p) { return h('div', { class: 'banner', role: 'status', text: p.label + ': ' + p.error }); })).concat([
+      rows.length ? table(headers, rows, 'roles') : empty(q || f.portal ? 'Nobody matches. Clear the search, or add the person above.' : 'Nobody has a role yet.'),
+      hints,
+      h('p', { class: 'small muted', text: 'You can’t change your own roles here: ask another owner. Owners set in a site’s settings are shown but can’t be changed here. Approvers, managers and teams stay in each portal.' })]));
+  }
+  function redraw() {
+    var a = document.activeElement, id = a && a.id, pos = a && a.selectionStart;
+    shell(viewRoles(S.roles));
+    var el = id && document.getElementById(id);
+    if (el) { el.focus(); if (pos != null && el.setSelectionRange) try { el.setSelectionRange(pos, pos); } catch (e) { /* not a text field */ } }
+  }
+  function roleRow(p, shown) {
+    var mine = p.email === S.me.email;
+    return h('tr', {}, [h('th', { scope: 'row' }, [p.name || p.email, p.name ? h('div', { class: 'small muted', text: p.email }) : null, p.title ? h('div', { class: 'small muted', text: p.title }) : null])]
+      .concat(shown.map(function (portal) { return h('td', {}, [roleCell(p, portal, mine)]); })));
+  }
+  function roleLabel(portal, id) {
+    var r = portal.roles.filter(function (x) { return x.id === id; })[0];
+    return r ? r.label : id || portal.none_label;
+  }
+  function roleCell(p, portal, mine) {
+    var cur = p.roles[portal.id];
+    if (!portal.ok) return h('span', { class: 'small muted', text: 'Not available', title: portal.error });
+    if (cur && cur.locked) return h('span', {}, [roleLabel(portal, cur.role), h('span', { class: 'locked', text: 'set in the site’s settings' })]);
+    var label = portal.label + ' role for ' + (p.name || p.email);
+    var sel = h('select', { class: 'input', 'aria-label': label, disabled: mine ? true : undefined },
+      [h('option', { value: '', text: portal.none_label })].concat(portal.roles.map(function (r) { return h('option', { value: r.id, text: r.label }); })));
+    sel.value = cur ? cur.role : '';
+    var msg = h('div', { class: 'cell-msg small', role: 'status' });
+    var wrap = h('div', { class: 'cell' }, [sel, mine ? h('div', { class: 'small muted', text: 'Your role: ask another owner' }) : null, msg]);
+    sel.onchange = function () {
+      var from = cur ? cur.role : '';
+      var to = sel.value;
+      var fromR = portal.roles.filter(function (x) { return x.id === from; })[0], toR = portal.roles.filter(function (x) { return x.id === to; })[0];
+      var send = function () {
+        msg.textContent = 'Saving…'; msg.className = 'cell-msg small muted'; sel.disabled = true;
+        return api('roles', { method: 'PUT', body: { portal: portal.id, email: p.email, role: to || null } }).then(function () {
+          if (to) p.roles[portal.id] = { role: to, locked: null, granted_by: S.me.email, granted_at: new Date().toISOString() }; else delete p.roles[portal.id];
+          cur = p.roles[portal.id];
+          msg.textContent = 'Saved'; msg.className = 'cell-msg small ok'; sel.disabled = false;
+          toast(portal.label + ': ' + (p.name || p.email) + ' is now ' + roleLabel(portal, to) + '.');
+        }).catch(function (er) {
+          sel.value = from; sel.disabled = false;
+          msg.textContent = er.message; msg.className = 'cell-msg small err'; msg.setAttribute('role', 'alert');
+        });
+      };
+      // Admin- or owner-level changes (granting or removing) are confirmed first; the rest are saved straight away.
+      if ((fromR && fromR.admin) || (toR && toR.admin)) {
+        var confirmed = false;
+        var dlg = dialog('Change ' + (p.name || p.email) + ' in ' + portal.label + '?', h('div', {}, [
+          h('p', { text: roleLabel(portal, from) + ' → ' + roleLabel(portal, to) + '.' }),
+          portal.hint ? h('p', { class: 'small muted', text: portal.hint }) : null]), 'Change role', function () { confirmed = true; send(); }, !toR || !toR.admin);
+        dlg.addEventListener('close', function () { if (!confirmed) sel.value = from; });
+        return;
+      }
+      send();
+    };
+    return wrap;
   }
 
   // ------------------------------------------------------------- Keys
@@ -1184,6 +1285,7 @@
     backups: function () { return Promise.all([api('backups'), api('drills')]).then(function (r) { var el = viewBackups(r[0]); el.appendChild(drillsSection(r[1])); return el; }); },
     autofix: function () { return Promise.all([api('autofix' + (S.afAll ? '' : '?status=active')), api('autofix/config'), api('autofix/spend')]).then(function (r) { return viewAutofix({ autofixes: r[0].autofixes, config: r[1], spend: r[2] }); }); },
     people: function () { return api('directory').then(viewPeople); },
+    roles: function () { return api('roles').then(viewRoles); },
     keys: function () { return api('keys').then(viewKeys); },
     settings: function () { return Promise.all([api('settings'), api('autofix/spend')]).then(function (r) { r[0].spend = r[1]; return viewSettings(r[0]); }); },
     usage: function () { return api('usage').then(viewUsage); },
@@ -1203,6 +1305,7 @@
       case 'backups': return LOADERS.backups;
       case 'autofix': return LOADERS.autofix;
       case 'people': return LOADERS.people;
+      case 'roles': return LOADERS.roles;
       case 'keys': return LOADERS.keys;
       case 'settings': return LOADERS.settings;
       case 'audit': return LOADERS.audit;
@@ -1236,6 +1339,7 @@
   function route() {
     var parts = location.hash.replace('#', '').split('/');
     if (location.pathname === '/status' && !parts[0]) parts = ['status'];
+    if (location.pathname === '/roles' && !parts[0]) parts = ['roles'];
     return parts;
   }
   function start() {
@@ -1247,7 +1351,7 @@
         if (!me.staff) return denied();
         S.view = 'status';
         if (location.pathname !== '/status') history.replaceState(null, '', '/status');
-      } else if (Object.prototype.hasOwnProperty.call(LOADERS, parts[0])) S.view = parts[0];
+      } else if (Object.prototype.hasOwnProperty.call(LOADERS, parts[0]) && (parts[0] !== 'roles' || me.role === 'owner')) S.view = parts[0];
       loading();
       return load().then(function () { deepLink(parts); });
     }).catch(function (er) { app.replaceChildren(h('div', { class: 'denied' }, [h('div', {}, [h('h1', { text: 'Can\'t load' }), h('p', { text: er.message })])])); });

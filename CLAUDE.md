@@ -35,6 +35,7 @@ sign-in, hosts, Access, DNS or deploys.
 | `src/errors.js`, `src/deploys.js` | Server errors (5xx from Workers Observability + failed invocations; quiet-site rule)/browser errors; deployments, deploy watch, owners-only rollback (`CF_DEPLOY_TOKEN`) |
 | `src/drill.js` | Monthly restore drill into `DRILL_DB`: the ONLY file that drops anything |
 | `src/keys.js`, `src/review.js`, `src/people.js` | Key-expiry calendar; quarterly access review; directory and roles via the feedback tool's API |
+| `src/roles.js` | People & roles (owners): every portal's roles, read and changed through each portal's own `/api/ops/roles` |
 | `src/daily.js` | Daily jobs on the backup cron (ideas roll-up on Mondays, drill, keys, access review, usage snapshot, retention) |
 | `src/usage.js`, `src/ideas.js` | Usage page (read-only counts and durations per portal, daily snapshot); weekly ideas roll-up (Workers AI, no personal data) and Approve — build it |
 | `src/api.js`, `src/index.js`, `src/http.js`, `src/auth.js` | Dashboard API, routing and sign-in gate, CSRF, roles |
@@ -50,9 +51,14 @@ sign-in, hosts, Access, DNS or deploys.
   `loginUrl(request)`, API → 401 JSON. Admins only (feedback tool's `admins` table; there is ONE admin list — never add
   a second), except the read-only staff **Status** page (`/status`, `GET /api/status/public`): any signed-in staff
   member, no technical detail. No Cloudflare Access fallback. `workers_dev` and `preview_urls` stay `false`.
-- **Roles are changed only through the feedback tool's admin API** (`src/people.js`, service binding `FEEDBACK`, the
-  person's own `yondr_session`, `X-Yondr-Feedback: 1`, ops `Origin`), audited. Never write `FEEDBACK_DB`. Other tools'
-  roles are display-only here (name, email, role, last seen — nothing more).
+- **Roles change only through each portal's own API, from Ops, never by writing another database** (owner's decision,
+  4 Dec 2026: "ops should have control over the entire site and all portals and profiles"). People & roles
+  (`src/roles.js`, **owners only**) calls each portal's `GET/PUT /api/ops/roles` over its service binding (`FEEDBACK`,
+  `ROLES_ASSETS`, `ROLES_ADS`, `ROLES_REQUESTS`, `ROLES_CARDS`) with the acting owner's own `yondr_session` (nothing
+  else), the portal's CSRF header and the ops `Origin`; the portal applies its own rules and audits "via ops"; ops
+  audits every attempt (`roles.set`). Never a shared token for role changes. Never change your own role from Ops; keep
+  the last owner/admin and `OWNER_EMAILS` owners untouchable. The feedback admin list in People & permissions still goes
+  through `src/people.js` the same way. Never write `FEEDBACK_DB` or any other tool's database.
 - **Keep `src/yondr-session.js` byte-identical** to `overyondr-website-v1/auth/src/session.js`. When that file
   changes, update this copy in a PR of its own.
 - **CSRF**: every state change needs `X-Yondr-Ops: 1` and the site's own `Origin`. No CORS. The ingest token never

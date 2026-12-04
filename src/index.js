@@ -1,6 +1,7 @@
 // yondr-ops: monitoring, alerts, backups and the auto-fix log for the overyondrdev.com estate,
 // on https://ops.overyondrdev.com.
 //   /                   the ops dashboard (sign-in required; only feedback-tool admins/owners get in)
+//   /roles              People & roles (owners; the same app, #roles)
 //   /status             the staff status page (any signed-in @overyondr.com person; same app, read-only view)
 //   /api/*              the dashboard API (admins; staff only GET /api/me and GET /api/status/public; CSRF in ./http.js)
 //   POST /api/events, POST /api/autofix/events, POST /api/autofix/feedback, GET /api/autofix/config
@@ -128,7 +129,7 @@ export default {
         return await handleApi(request, env, ctx, route, { ...user, role });
       }
       if (method !== 'GET' && method !== 'HEAD') return json({ error: 'Method not allowed' }, 405);
-      if (path === '/' || path === '/index.html' || path === '/status') return serveFile(request, '/index.html');
+      if (path === '/' || path === '/index.html' || path === '/status' || path === '/roles') return serveFile(request, '/index.html');
       if (path === '/app.js' || path === '/app.css') return serveFile(request, path);
       return notFound();
     } catch (e) {

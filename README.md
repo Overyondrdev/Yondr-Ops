@@ -55,6 +55,7 @@ Platform rules (sign-in, hosts, deploy lessons) live in `Overyondrdev/overyondr-
 | `src/drill.js` | Monthly restore drill into the scratch database `DRILL_DB` (the only place anything is dropped) |
 | `src/keys.js` | Key-expiry calendar and `key_expiring` alerts (never key values) |
 | `src/people.js`, `src/review.js` | Directory and roles across tools, feedback/ops role changes via the feedback tool; quarterly access review |
+| `src/roles.js` | **People & roles** (owners): every portal's roles, read and changed through each portal's own `/api/ops/roles` |
 | `src/daily.js` | The daily jobs on the backup cron (ideas roll-up on Mondays, drill, keys, access review, usage snapshot, retention) |
 | `src/usage.js` | **Usage** page: counts and durations per portal, read-only from each tool's database, one snapshot a day (`usage_snapshots`) |
 | `src/ideas.js` | Weekly **ideas** roll-up (Workers AI themes per portal, `idea_rollups` / `idea_themes`), Approve — build it → issue |
@@ -86,7 +87,7 @@ the same list (ops goes through the feedback tool's own API). There is no second
 
 - **staff** (any signed-in `@overyondr.com` person who is not an admin): only the **Status** page (`/status`,
   `GET /api/status/public`). Everything else answers 403.
-- **Owners only**: Settings, approving auto-fix spend, **Roll back**, **Run restore drill now**, removing keys from the
+- **Owners only**: **People & roles** (every portal's roles), Settings, approving auto-fix spend, **Roll back**, **Run restore drill now**, removing keys from the
   calendar, opening an access review by hand, making someone owner (the feedback tool enforces that), PII backup
   downloads.
 
@@ -287,6 +288,7 @@ hidden behind it.
 | **Errors** (`#errors`) | Server errors per Worker (1 h, 24 h, per hour) and browser errors per project with recent examples | admins |
 | **Deploys** (`#deploys`, `#deploys/<worker>`) | Recent deployments and versions per Worker (who, when, source), deploy-watch results, **Roll back** | admins; rollback owners |
 | **Auto-fixes**, **Backups**, **Alerts**, **Settings** | As before; Backups adds **Restore drills** and the **Offsite copy** (owners: Copy offsite now, Generate encryption key) | admins |
+| **People & roles** (`/roles`, `#roles`) | Everyone's role in every portal; change them here (below, "People & roles") | **owners** (not in the nav for admins; the API answers 403) |
 | **People & permissions** (`#people`, `#people/review`) | Feedback/Ops owners and admins (change roles here), everyone across tools, remove-from-all-tools checklist, access review | admins |
 | **Keys** (`#keys`) | Key-expiry calendar | admins; removing owners |
 | **Audit log** (`#audit`) | Every change in ops, filter by who and what | admins |
@@ -477,6 +479,45 @@ look like a key are refused. Seeded (no dates; fill them in): `GITHUB_TOKEN`, `A
   checklist, assigned to an owner and announced to every owner (`issue_assigned`), due in 14 days; once per quarter.
   Owners can open one any time.
 - API: `GET /api/directory`, `POST|DELETE /api/permissions/feedback-admins`, `POST /api/access-review/open` (owners).
+
+## People & roles
+
+Owner's decision, 4 Dec 2026: *"ops should have control over the entire site and all portals and profiles"*: one
+place where **owners** see everyone's role in every portal and grant or remove them. Each portal still enforces its own
+roles, and every change is logged in the portal and here.
+
+- **Owners only** (Ops' owner = `owner` in the feedback tool's admin list): the page (`/roles`, `#roles`) is not in
+  admins' navigation and `GET/PUT /api/roles` answers 403 to admins (and staff never reach the API).
+- **One table**: a person per row (name and title from the people directory, `directory:v1`, read only), a column per
+  portal: **Feedback** (Admin, Owner), **Asset Library** (Contributor, Brand admin, Owner; no role = Viewer), **Ad
+  Campaigns** (Editor, Admin; no role = Viewer), **Marketing Requests** (Marketing team, Marketing lead, Admin; no role
+  = Requester), **Christmas Cards** (Admin, Owner; no role = staff). Each cell is a select of that portal's roles plus
+  its "no role". Search, a portal filter, **Add person** (shared directory picker, `<input data-people>`), and each
+  portal's rule hint under *Each portal's rules* and in the confirm dialog.
+- **Confirm** before any admin- or owner-level grant or removal (roles marked `admin: true` by the portal); other
+  changes save straight away. The cell says *Saved*, or the portal's answer in plain words (e.g. "This is the last owner.
+  Make someone else an owner first."); the other cells are unaffected.
+- **How a change happens** (`src/roles.js`): ops never writes another tool's database. It calls the portal's own
+  `PUT /api/ops/roles { email, role }` (`role: null` = no role) over a **service binding** (`FEEDBACK`, `ROLES_ASSETS`,
+  `ROLES_ADS`, `ROLES_REQUESTS`, `ROLES_CARDS`; without one, a plain fetch of the public host) with the owner's **own**
+  `yondr_session` cookie (nothing else of theirs), the portal's own CSRF header (`X-Yondr-Feedback`, `X-Yondr-Assets`,
+  `X-Yondr-Ads`, `X-Requested-With: mrp`, `X-Yondr-Cards`) and `Origin: https://ops.overyondrdev.com`. The portal signs
+  the real person in, applies **its own rules** and audits the change with `"via": "ops"`. No shared token can change a
+  role. Reads use `GET /api/ops/roles` (`{ portal, roles: [{ id, label, admin }], none_label, hint, people: [{ email,
+  name, role, locked, granted_by, granted_at }] }`). Each portal's README has its contract.
+- **Who may use each portal's endpoint** (the portal decides): Feedback, Asset Library and Christmas Cards: their
+  **owners**; Ad Campaigns and Marketing Requests: their **admins** (their owners from `OWNER_EMAILS` are always admins).
+  An Ops owner without that role in a portal sees that portal's 403 in its column.
+- **Never locks out**: nobody changes their own role from Ops (refused here and by every portal; the cells are
+  disabled); owners from a portal's `OWNER_EMAILS` secret show "set in the site's settings" and can't be changed; every
+  portal keeps its last owner/admin (409); Marketing Requests turns a deactivated person back on in the portal first.
+- **Resilience** (handbook 08, rule 13): each portal is read on its own, with 3 tries and an 8-second timeout; one
+  portal down shows "<Portal> didn't answer. The other portals are fine; try again in a minute." in a banner and its
+  column says *Not available*, while the rest works. Changes are sent once.
+- **Audit**: every attempt, done or refused, is in the audit log (`roles.set`: portal, email, role, result).
+- API: `GET /api/roles` → `{ portals: [{ id, label, manage, ok, error?, roles, none_label, hint }], people: [{ email,
+  name, title, roles: { <portal>: { role, locked, granted_by, granted_at } } }], me }`; `PUT /api/roles { portal, email,
+  role }` → `{ ok, changed, portal }` or `{ error, portal }` with the portal's status (502 when it didn't answer).
 
 ## Cron usage
 
@@ -964,8 +1005,10 @@ Only needed when the main account (or its backups) is unavailable.
 - Admin role from the feedback tool's `admins` table on every API request; signed-in staff who aren't admins only get
   `GET /api/me` and `GET /api/status/public`. Owner-only: Settings, spend approval, rollback, restore drill on demand,
   removing keys, PII downloads.
-- Role changes go through the feedback tool's API as the signed-in person (only their `yondr_session` cookie is
-  forwarded, over the `FEEDBACK` service binding); ops never writes another tool's database.
+- Role changes go through **each portal's own API** as the signed-in person (only their `yondr_session` cookie is
+  forwarded, over the service bindings `FEEDBACK`, `ROLES_ASSETS`, `ROLES_ADS`, `ROLES_REQUESTS`, `ROLES_CARDS`); each
+  portal applies its own rules and audits "via ops"; ops never writes another tool's database. People & roles is
+  owners only.
 - `DROP` only in the scratch database `DRILL_DB` (`npm run check`); Christmas-card data is dropped from it straight after
   each drill.
 - **CSRF**: every state change needs `X-Yondr-Ops: 1` and `Origin` = `https://ops.overyondrdev.com`. No CORS at all.
@@ -997,7 +1040,9 @@ Set each with `npx wrangler secret put NAME` (or dashboard → Workers → yondr
 Bindings: `AI` (Workers AI, the auto-fix classifier; about one small request per bug report, against the 10k
 neurons/day free allowance); `DRILL_DB` (D1 `yondr-ops-restore-drill`, `456502b9-…`, already created: scratch database
 for the restore drill only); `FEEDBACK` (service binding to Worker `yondr-feedback`: the feedback loop and role changes in People &
-permissions); `DIRECTORY` (KV `yondr-directory`, `5339d657…0536`, owned by the sign-in Worker `yondr-auth`: ops only
+permissions and People & roles); `ROLES_ASSETS`, `ROLES_ADS`, `ROLES_REQUESTS`, `ROLES_CARDS` (service bindings to
+`yondr-asset-library`, `yondr-ad-portal`, `yondr-marketing-requests`, `yondr-christmas-cards`: People & roles only,
+each portal's `/api/ops/roles` with the owner's own session); `DIRECTORY` (KV `yondr-directory`, `5339d657…0536`, owned by the sign-in Worker `yondr-auth`: ops only
 reads `directory:meta` and, for the digest's names, `directory:v1`. KV bindings can't be made read-only, so
 `npm run check` enforces it: only `src/directory.js` touches it, with `get` only).
 
@@ -1056,8 +1101,9 @@ npm run dev            # wrangler dev --local --test-scheduled --local-upstream 
 Seed a few people and feedback items in the local `yondr-feedback` / `yondr-ad-portal-db` databases to see the
 directory and Overview filled. `X-Dev-Email: cy.staff@overyondr.com` (a browser extension or Playwright's
 `extraHTTPHeaders`) shows the staff view: only `/status`. Role changes in People & permissions are refused locally
-(no session cookie to forward). The `FEEDBACK` service binding shows "not connected" in `wrangler dev` unless
-`yondr-feedback` runs locally too; harmless.
+(no session cookie to forward). The service bindings show "not connected" in `wrangler dev` unless those Workers
+run locally too (`wrangler dev` of each, or a small stand-in Worker with the same `name` answering `/api/ops/roles`
+with fictional people); People & roles then shows each missing portal as *Not available*, as when a portal is down.
 
 `--local-upstream localhost:8787` matters: otherwise `wrangler dev` rewrites every request's URL to the route
 (`ops.overyondrdev.com`) and `DEV_EMAIL` (localhost only) is ignored. Emails are written to `.wrangler/tmp/email/`
