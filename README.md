@@ -185,6 +185,7 @@ pairs are listed in the Keys calendar (names only).
 | `autofix_merged` | info | An automatic fix is live and verified (says what was checked) | opt-in |
 | `autofix_failed` | high | Checks failed or the engine gave up | new people |
 | `autofix_awaiting_approval` | warning (critical for a critical bug) | An automatic fix passed its checks and waits for an owner's **Approve and publish** (what bug, which page, link to the approval screen). Reminder ("Reminder: …") every 24 hours while it waits | **Owners always** (can't be switched off); an owner's quiet hours hold it back unless the bug is critical, and it is sent at the first 5-minute run after they end; the 24-hour reminder counts from when an owner was actually told |
+| `autofix_deploy_needed` | warning | An approved fix merged in a repository that is deployed by hand (`deploy: 'deployment'` in `AUTOFIX_TARGETS`: Asset Library, feedback tool, Marketing requests), and no deployment of its Worker followed within 45 minutes: someone deploys `main` (`npm run deploy`). Reminder ("Reminder: …") every 24 hours while it waits; never failed or reverted for waiting | **Owners always** (can't be switched off); an owner's quiet hours hold it back |
 | `autofix_feedback_closed` | warning | A feedback item was closed (Done / Won't do) or deleted while its automatic fix was under way (fixing, PR open, waiting for approval, approved). Nothing is stopped automatically; the owner decides (Reject) | **Owners always** (can't be switched off); an owner's quiet hours hold it back |
 | `autofix_reverted` | warning | An automatic fix was reverted (by an admin, or automatically after a failed deploy/site check) | new people |
 | `autofix_budget_warning` | warning | This month's auto-fix Claude API spend reached 50 % / 70 % of the budget (once each a month) | **Owners always**, quiet hours ignored |
@@ -708,6 +709,8 @@ owner approval (src/approval.js): autofix_awaiting_approval to owners (reminder 
   Ops → Auto-fixes → the fix: the bug, the diff summary, the checks, the page
   Approve and publish (owners, confirmed, audited) → auto-merge (squash) on with GITHUB_TOKEN, pinned to the commit
            seen (or merged now if GitHub says "clean") → approved. GitHub merges only when the required checks pass.
+           Portals (AUTOFIX_TARGETS staging): staging first: the owner also ticks "I tried this change on staging"
+           (staging_checked, audited); the screen and the alert say how (npm run deploy:staging on autofix/ops-<id>).
   Reject (owners, confirmed, audited) → PR closed with a short comment → owner_rejected, an Ops issue for a person
 .github/workflows/autofix-report.yml: merged → ops "merged" + merge_sha; closed → failed; CI failed → checks_failed
                                 ▼
@@ -715,6 +718,9 @@ ops watch (src/verify.js, every 5 minutes, 2 minutes after monitoring)
   backstop: asks GitHub about open autofix PRs (merged / closed); no PR 3 hours after the issue → failed;
             pr_open with every check green (incl. guard) and no auto-merge → awaiting_approval (lost guard report)
   merged:   waits for the Workers Builds production build of merge_sha (CF_API_TOKEN) → deployed
+            deployed by hand (AUTOFIX_TARGETS deploy 'deployment'): waits for the Worker's first deployment after the
+            merge instead (it can't tell the commit) → deployed; none after 45 minutes → autofix_deploy_needed to the
+            owners (then every 24 h); never verified before it, and site checks count only from the deployment
             build failed, or one of the repo's site checks (AUTOFIX_TARGETS gates) starts failing after the merge
             → automatic revert (same code as the Revert button, actor "auto-revert") → reverted, autofix_reverted
             (revert impossible → failed + autofix_failed, critical, "revert in GitHub")
@@ -907,10 +913,12 @@ spending past the limit without the owner's approval**. How it works (`src/budge
    repositories).
 5. **Org variable `AUTOFIX_ACTORS`** (Settings → Secrets and variables → Actions → Variables): the ops account's login,
    comma-separated without spaces if more than one. Unset = the workflows never run.
-6. **In each repository with the workflows** (website-v1, website-v2):
+6. **In each repository with the workflows** (website-v1, website-v2, and the portals once their workflow pull requests
+   are merged: digital-ads-portal, asset-library, christmass-cards, marketing-request-portal, yondr-feedback):
    - Labels `autofix`, `autofix-critical`, `autofix-revert` (Issues → Labels; GitHub also creates them on first use).
    - Settings → General → **Allow auto-merge**: on (used when an owner approves a fix, and by revert PRs).
-   - Branch protection / ruleset on `main`: **require the `build` status check** (CI) and, recommended, the
+   - Branch protection / ruleset on `main`: **require the CI status check** (`build`; `check` in digital-ads-portal and
+     marketing-request-portal; asset-library has no ruleset yet and auto-merge off: add both first) and, recommended, the
      **`guard`** check (Auto-fix guard), so auto-merge waits for them. Without a required check, auto-merge would merge
      as soon as the PR is mergeable. **Required approvals: 0** (owner's decision, 2 Dec 2026): ordinary pull requests
      need no review, and the owner approves each automatic fix **in Ops** (Approve and publish) instead of in GitHub.
@@ -939,13 +947,27 @@ spending past the limit without the owner's approval**. How it works (`src/budge
 
 ### Adding a repository
 
-1. Copy `.github/workflows/autofix.yml`, `autofix-guard.yml` and `autofix-report.yml` from
-   `overyondr-website-v2` (or v1). In all three adapt `FORBIDDEN` (identical in autofix.yml and autofix-guard.yml:
-   sign-in, Worker config, migrations, CI, dependencies of that repo), in `autofix.yml` the build/test commands in the
+1. Copy `.github/workflows/autofix.yml`, `autofix-guard.yml` and `autofix-report.yml` from a repository that has them
+   (the portals' versions are the closest model for an app with a Worker and tests). In all three adapt `FORBIDDEN`
+   (identical in autofix.yml and autofix-guard.yml: sign-in, roles, CSRF, the Worker's gate, schema/migrations,
+   staging, CI, dependencies of that repo), in `autofix.yml` the repository's rules, check and test commands in the
    prompt and in `--allowedTools` (e.g. `Bash(npm run check)`, `Bash(npm test)`), the Node setup, and in
-   `autofix-report.yml` the CI workflow's `name:` under `workflow_run.workflows`.
-2. Do setup step 6 for the repo, and add it to the selected repositories of the org secrets and to the PATs.
-3. In ops `src/checks.js`, set `workflow: true` for it in `AUTOFIX_TARGETS` (and its `worker` and `gates`), with tests.
+   `autofix-report.yml` the CI workflow's `name:` under `workflow_run.workflows`. The gate stops with a notice (and
+   tells Ops) until `OPS_INGEST_TOKEN`, `ANTHROPIC_API_KEY` and `AUTOFIX_PR_TOKEN` reach the repository.
+2. Do setup step 6 for the repo, and add it to the selected repositories of the org secrets and variable and to the
+   PATs.
+3. In ops `src/checks.js`: `AUTOFIX_TARGETS` with `workflow: 'main'` (`src/builders.js`: it counts as having a builder
+   only once `.github/workflows/autofix.yml` is on its main branch, read from GitHub once an hour, so the owner's merge
+   of the workflow PR switches it on with no Ops change), its `worker`, `deploy` (`'builds'` for Workers Builds,
+   `'deployment'` for a deploy by hand), `live`, `gates` (GATE and DEEP check ids) and `staging` (staging first: the
+   owner confirms before Approve and publish); `FORBIDDEN_AREAS` in plain words; `ALLOWED_REPOS`; with tests.
+
+**Repositories with a builder (Dec 2026).** Website V1 and V2 (always). The portals, each once the owner merges its
+workflow pull request: the ad library (`digital-ads-portal`, Workers Builds), the Asset Library (`asset-library`, by
+hand), Christmas cards (`christmass-cards`, Workers Builds), Marketing requests (`marketing-request-portal`, verified by
+the Worker's next deployment) and the feedback tool (`yondr-feedback`, by hand). **Not Ops** (`workflow: false`): a
+builder changing the monitoring, approval and revert system that watches it could switch off its own guardrails, so Ops
+changes always go to a person ("Send it to the team").
 
 ### Security model (public repositories)
 

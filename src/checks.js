@@ -98,7 +98,7 @@ export const USAGE = { every: 60, warnAt: 0.7, highAt: 0.9, limits: {
 export const ALLOWED_REPOS = [
   'Overyondrdev/overyondr-website-v1', 'Overyondrdev/overyondr-website-v2', 'Overyondrdev/yondr-feedback',
   'Overyondrdev/digital-ads-portal', 'Overyondrdev/christmass-cards', 'Overyondrdev/marketing-request-portal',
-  'Overyondrdev/yondr-ops',
+  'Overyondrdev/asset-library', 'Overyondrdev/yondr-ops',
 ];
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -116,23 +116,41 @@ export const PROJECT_REPOS = {
   feedback: 'Overyondrdev/yondr-feedback',
   ops: 'Overyondrdev/yondr-ops',
 };
-// Per repository: does it have the auto-fix workflows (.github/workflows/autofix*.yml)? Only those get issues; the
-// others go to a person until the workflows are added there (README "Auto-fix" → "Adding a repository").
-// worker: the Workers Builds Worker whose production build of the fix is watched; gates: the GATE checks that must
-// stay fine for 15 minutes after it is live, or the fix is reverted automatically.
+// Per repository (README "Auto-fix" → "Adding a repository"):
+//   workflow  true    it has the auto-fix workflows (.github/workflows/autofix*.yml);
+//             'main'  only once .github/workflows/autofix.yml is on its main branch (read from GitHub, remembered for
+//                     an hour: src/builders.js). Until the owner merges the workflow PR, bugs and Implement requests go to
+//                     a person ("Send it to the team"), exactly as without a builder;
+//             false   never (Ops itself: a builder must not change the monitoring and approval system that watches it).
+//   worker    the Worker whose deploy of the fix is watched; deploy: how a merge goes live:
+//             'builds'      Workers Builds builds main on merge: Ops waits for the production build of the merge commit;
+//             'deployment'  deployed by hand (`npm run deploy`) or by Workers Builds: Ops waits for the Worker's first
+//                           deployment after the merge (it can't tell the commit) and never verifies a fix before it,
+//                           reminding the owners (autofix_deploy_needed) every 24 hours while it waits.
+//   live      the site people use; gates: the GATE and DEEP checks that must stay fine for AUTOFIX.verifyMinutes after
+//             the fix is live, or it is reverted automatically.
+//   staging   the portal's staging twin: its normal process is staging first, so the owner confirms they tried the
+//             fix's branch there (`npm run deploy:staging`) before Approve and publish (src/approval.js).
 export const AUTOFIX_TARGETS = {
-  'Overyondrdev/overyondr-website-v1': { workflow: true, worker: 'overyondr-website-v1', gates: ['gate:portal', 'gate:www', 'gate:v1'] },
-  'Overyondrdev/overyondr-website-v2': { workflow: true, worker: 'overyondr-website-v2', gates: ['gate:v2'] },
-  'Overyondrdev/digital-ads-portal': { workflow: false, worker: 'yondr-ad-portal', gates: ['gate:ads'] },
-  'Overyondrdev/asset-library': { workflow: false, worker: null, gates: ['gate:assets'] },
-  'Overyondrdev/christmass-cards': { workflow: false, worker: 'yondr-christmas-cards', gates: ['gate:cards'] },
-  'Overyondrdev/marketing-request-portal': { workflow: false, worker: null, gates: ['gate:requests'] },
-  'Overyondrdev/yondr-feedback': { workflow: false, worker: null, gates: ['gate:feedback-admin', 'gate:feedback-widget', 'gate:feedback-api'] },
+  'Overyondrdev/overyondr-website-v1': { workflow: true, worker: 'overyondr-website-v1', deploy: 'builds', live: 'https://v1.overyondrdev.com', gates: ['gate:portal', 'gate:www', 'gate:v1'] },
+  'Overyondrdev/overyondr-website-v2': { workflow: true, worker: 'overyondr-website-v2', deploy: 'builds', live: 'https://v2.overyondrdev.com', gates: ['gate:v2'] },
+  'Overyondrdev/digital-ads-portal': { workflow: 'main', worker: 'yondr-ad-portal', deploy: 'builds', live: 'https://ads.overyondrdev.com',
+    gates: ['gate:ads', 'deep:ads'], staging: 'https://staging-ads.overyondrdev.com' },
+  'Overyondrdev/asset-library': { workflow: 'main', worker: 'yondr-asset-library', deploy: 'deployment', live: 'https://assets.overyondrdev.com',
+    gates: ['gate:assets', 'deep:assets'], staging: 'https://staging-assets.overyondrdev.com' },
+  'Overyondrdev/christmass-cards': { workflow: 'main', worker: 'yondr-christmas-cards', deploy: 'builds', live: 'https://cards.overyondrdev.com',
+    gates: ['gate:cards', 'deep:cards'], staging: 'https://staging-cards.overyondrdev.com' },
+  'Overyondrdev/marketing-request-portal': { workflow: 'main', worker: 'yondr-marketing-requests', deploy: 'deployment', live: 'https://requests.overyondrdev.com',
+    gates: ['gate:requests', 'deep:requests'], staging: 'https://staging-requests.overyondrdev.com' },
+  'Overyondrdev/yondr-feedback': { workflow: 'main', worker: 'yondr-feedback', deploy: 'deployment', live: 'https://feedback.overyondrdev.com/admin',
+    gates: ['gate:feedback-admin', 'gate:feedback-widget', 'gate:feedback-api', 'deep:feedback'], staging: 'https://staging-feedback.overyondrdev.com/admin' },
   'Overyondrdev/yondr-ops': { workflow: false, worker: null, gates: [] },
 };
 // What the automatic builder may never change, in plain words, per repository with the workflows (the FORBIDDEN lists
 // in its autofix.yml / autofix-guard.yml, which enforce it). The owner's Implement check (src/implement.js) tells the
 // owner when a request needs one of these, and offers to send it to the team instead.
+const PORTAL_FORBIDDEN = 'role changes from Ops, staging and its fictional people, the database schema and migrations, scripts/, ' +
+  'end-to-end tests, Cloudflare/Wrangler config, GitHub workflows, dependencies (package.json), CLAUDE.md, and the tests of those areas';
 export const FORBIDDEN_AREAS = {
   'Overyondrdev/overyondr-website-v1': 'sign-in (auth/, any session check), the Worker and its routing (src/worker/), Cloudflare/Wrangler config, ' +
     'GitHub workflows, dependencies (package.json), scripts/, migrations, security headers and redirects (public/_headers, public/_redirects), ' +
@@ -140,6 +158,17 @@ export const FORBIDDEN_AREAS = {
   'Overyondrdev/overyondr-website-v2': 'sign-in and the Worker (worker/, any session check), Cloudflare/Wrangler config, GitHub workflows, ' +
     'dependencies (package.json), scripts/, migrations, security headers and redirects (public/_headers, public/_redirects), ' +
     'TypeScript/Prettier/Astro config, CLAUDE.md',
+  'Overyondrdev/digital-ads-portal': 'sign-in (src/auth.ts, the session check), who can do what (src/roles.ts), seed data, TypeScript config, ' + PORTAL_FORBIDDEN,
+  'Overyondrdev/asset-library': 'sign-in, routing and the CSP (src/index.js, src/auth.js, the session check), the CSRF rule (src/http.js), ' +
+    'the stored-file sandbox (src/files.js), the Cloudflare Images cost cap (src/render.js, src/usage.js, src/settings.js), ' + PORTAL_FORBIDDEN,
+  'Overyondrdev/christmass-cards': 'sign-in and its public pages (src/index.js, src/auth.js, the session check), the health check for Ops, ' +
+    'the address spreadsheet template (scripts/), ' + PORTAL_FORBIDDEN,
+  'Overyondrdev/marketing-request-portal': 'sign-in and the route gate (src/index.ts, src/lib/access.ts, the session check), the CSRF rule ' +
+    '(src/lib/http.ts), permissions and roles (public/js/shared/workflow.js, src/lib/users.ts), the health check for Ops, generated types, ' +
+    'Prettier/TypeScript/Vitest config, ' + PORTAL_FORBIDDEN,
+  'Overyondrdev/yondr-feedback': 'sign-in, routing and security headers (src/index.js, src/auth.js, the session check), CORS and CSRF ' +
+    '(src/http.js), everything that talks to Ops or carries owner decisions (src/ops.js, src/opsync.js, src/decisions.js, src/decide.js), ' +
+    'the redaction of browser errors (src/client-errors.js), ' + PORTAL_FORBIDDEN,
 };
 // Friendly names for the owner (src/implement.js).
 export const REPO_NAMES = {

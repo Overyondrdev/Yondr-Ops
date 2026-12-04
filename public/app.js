@@ -520,6 +520,9 @@
     if (d.error) kids.push(h('div', { class: 'banner red', role: 'alert', text: d.error }));
     if (bug.feedback_closed) kids.push(h('div', { class: 'banner', role: 'status', text: 'The feedback item was ' + (bug.feedback_closed.as === 'deleted' ? 'deleted' : 'closed as ' + bug.feedback_closed.label) +
       ' in the feedback tool (' + when(bug.feedback_closed.at) + '). Reject this fix if it is no longer wanted; publishing it needs an extra confirmation.' }));
+    // Staging first (the portal's normal process): try the fix's branch on its staging twin before approving.
+    if (d.staging) kids.push(h('div', { class: 'banner', role: 'note' }, [h('b', { text: 'Staging first. ' }), d.staging.how + ' ',
+      h('a', { href: d.staging.url, target: '_blank', rel: 'noopener' }, ['Open staging'])]));
     if (pr) {
       kids.push(h('h4', {}, ['The change ', h('span', { class: 'muted small', text: '(' + pr.changed_files + (pr.changed_files === 1 ? ' file, ' : ' files, ') }), h('span', { class: 'plus small', text: '+' + pr.additions }), ' ', h('span', { class: 'minus small', text: '−' + pr.deletions }), h('span', { class: 'muted small', text: ')' })]));
       kids.push(h('div', { class: 'tablewrap', tabindex: '0' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['File', 'Added', 'Removed'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]),
@@ -532,20 +535,23 @@
     if (isOwner()) {
       var canApprove = pr && pr.state === 'open' && !pr.merged && (!ch || ch.state !== 'failed');
       kids.push(h('p', { class: 'links decide' }, [
-        btn('Approve and publish', function () { approveDialog(a, pr, ch, bug.feedback_closed); }, 'primary', { disabled: canApprove ? undefined : true }),
+        btn('Approve and publish', function () { approveDialog(a, pr, ch, bug.feedback_closed, d.staging); }, 'primary', { disabled: canApprove ? undefined : true }),
         btn('Reject', function () { rejectDialog(a); }, 'danger')]));
       if (!canApprove) kids.push(h('p', { class: 'small muted', text: pr ? 'It can\'t be published while a check fails or the pull request is closed.' : 'The pull request couldn\'t be read, so it can\'t be published from here yet.' }));
     } else kids.push(h('p', { class: 'small muted', text: 'Only owners can approve or reject a fix. They have been told it is waiting.' }));
     box.removeAttribute('aria-busy');
     box.replaceChildren.apply(box, kids);
   }
-  function approveDialog(a, pr, ch, closed) {
+  function approveDialog(a, pr, ch, closed, staging) {
+    var tried = staging ? h('input', { type: 'checkbox' }) : null;
     dialog(closed ? 'Feedback closed: publish this fix anyway?' : 'Approve and publish this fix?', h('div', {}, [
       closed ? h('p', { class: 'banner', text: 'The feedback item was ' + (closed.as === 'deleted' ? 'deleted' : 'closed as ' + closed.label) + '. Usually that means the fix is no longer wanted: Reject it instead, unless you are sure.' }) : null,
       h('p', { text: 'Ops turns on auto-merge for pull request #' + pr.number + ' in ' + a.repo + ' (' + pr.changed_files + (pr.changed_files === 1 ? ' file, +' : ' files, +') + pr.additions + ' −' + pr.deletions + ', commit ' + pr.head_sha.slice(0, 7) + '). GitHub merges it ' + (ch && ch.state === 'passed' ? 'now, as every check has passed' : 'once the required checks pass') + '; the site then redeploys and Ops watches it for 15 minutes.' }),
       h('p', { class: 'muted', text: 'If anything breaks after the deploy, Ops reverts it automatically, and you can still revert it in one click. Your approval is recorded in the audit log.' }),
+      staging ? h('p', {}, [h('label', { class: 'check' }, [tried, 'I tried this change on staging (' + staging.url + ')'])]) : null,
     ]), 'Approve and publish', function () {
-      return api('autofix/' + a.id + '/approve', { method: 'POST', body: { head_sha: pr.head_sha, confirm_closed: !!closed } }).then(function (r) {
+      if (tried && !tried.checked) { tried.focus(); toast('Try it on staging first, then tick the box'); return false; }
+      return api('autofix/' + a.id + '/approve', { method: 'POST', body: { head_sha: pr.head_sha, confirm_closed: !!closed, staging_checked: !!(tried && tried.checked) } }).then(function (r) {
         toast(r.mode === 'merged' ? 'Approved: merged, deploying now' : 'Approved: it merges once the checks pass');
         closeDrawer(); load().then(function () { openAutofix(a.id); }); return r;
       });
