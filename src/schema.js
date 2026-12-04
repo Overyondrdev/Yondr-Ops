@@ -425,6 +425,8 @@ export const ADDED_COLUMNS = [
   ['autofixes', 'kind', 'TEXT'],
   ['autofixes', 'brief', 'TEXT'],
   ['autofixes', 'progress_state', 'TEXT'],
+  //   repositories deployed by hand (src/verify.js): when the owners were last told the merged fix still needs a deploy
+  ['autofixes', 'deploy_reminded_at', 'TEXT'],
   //   backups.table_stats  JSON { table: rows } of the dump, compared by the monthly restore drill
   ['backups', 'table_stats', 'TEXT'],
   //   incidents.issue_id   the issue opened for this incident (src/issues.js)

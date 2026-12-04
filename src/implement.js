@@ -18,7 +18,8 @@
 // sends none, and everything is redacted again here (src/triage.js scrub) before it goes into an issue.
 import { addEvent } from './autofix.js';
 import { BUDGET, loadBudget, usd } from './budget.js';
-import { AUTOFIX, AUTOFIX_TARGETS, DASHBOARD_URL, FORBIDDEN_AREAS, PROJECT_REPOS, REPO_NAMES } from './checks.js';
+import { AUTOFIX, DASHBOARD_URL, FORBIDDEN_AREAS, PROJECT_REPOS, REPO_NAMES } from './checks.js';
+import { targetFor, workflowStatus } from './builders.js';
 import { MODEL } from './classify.js';
 import { callFeedback } from './feedbackloop.js';
 import { gh } from './github.js';
@@ -329,23 +330,10 @@ export function teamIssueBody(item, brief, why) {
 // ---------------------------------------------------------------------------------------------- workflow support
 /**
  * Does the repository's autofix.yml build owner requests (it reads the MODE_MARKER on line 2)? Read from GitHub and
- * remembered for an hour, so merging the workflow update turns it on by itself.
+ * remembered for an hour, so merging the workflow update turns it on by itself (src/builders.js).
  */
 export async function supportsImplement(env, repo, { nowMs = Date.now() } = {}) {
-  if (!repo || !env.GITHUB_TOKEN) return false;
-  const cache = (await getInternal(env.DB, 'implement_support')) || {};
-  const hit = cache[repo];
-  if (hit && nowMs - hit.at < 3_600_000) return hit.ok;
-  let ok = false;
-  try {
-    const f = await gh(env, 'GET', `/repos/${repo}/contents/.github/workflows/autofix.yml?ref=main`);
-    const text = typeof f.content === 'string' ? atob(f.content.replace(/\s+/g, '')) : '';
-    ok = text.includes('yondr-ops:mode=implement');
-  } catch (e) {
-    if (hit) return hit.ok; // GitHub hiccup: keep the last answer
-  }
-  await setInternal(env.DB, 'implement_support', { ...cache, [repo]: { ok, at: nowMs } });
-  return ok;
+  return (await workflowStatus(env, repo, { nowMs })).ok;
 }
 
 // ---------------------------------------------------------------------------------------------- progress → feedback
@@ -471,13 +459,14 @@ async function sendToTeam(env, { item, repo, brief, existing, why, nowMs }) {
 }
 
 /** POST /api/autofix/implement (ingest token): an owner's Implement from the feedback tool. */
-export async function implementRequest(env, body, { nowMs = Date.now(), clarifyFn = clarify, supportsFn = supportsImplement, validityFn = checkValidity } = {}) {
+export async function implementRequest(env, body, { nowMs = Date.now(), clarifyFn = clarify, supportsFn = supportsImplement, validityFn = checkValidity, targetFn = targetFor } = {}) {
   const db = env.DB;
   const v = validateImplement(body);
   if (v.error) return { status: 422, body: { error: v.error } };
   const { item, answers, note, mode, round } = v;
   const repo = item.project ? PROJECT_REPOS[item.project] || null : null;
-  const target = repo ? AUTOFIX_TARGETS[repo] : null;
+  // workflow resolved for now: a portal's builder counts only once its workflow is on main (src/builders.js).
+  const target = repo ? await targetFn(env, repo, { nowMs }) : null;
   const settings = await getSettings(db);
   const existing = await db.prepare('SELECT * FROM autofixes WHERE feedback_id = ? ORDER BY id DESC LIMIT 1').bind(item.feedback_id).first();
   if (existing && UNDER_WAY.has(existing.status)) {
