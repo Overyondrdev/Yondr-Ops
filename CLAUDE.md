@@ -30,8 +30,9 @@ sign-in, hosts, Access, DNS or deploys.
 | `src/overview.js`, `src/cfcache.js` | Overview (one call); Cloudflare answers cached 5 minutes in `cf_cache` |
 | `src/issues.js` | Issues tracker (automatic issues, `issue_assigned` / `issue_critical`, from feedback) |
 | `src/directory.js` | People directory (yondr-auth's KV, read only): `directory:sync` check, digest and Overview lines |
+| `src/deep.js` | Deep health checks: each portal's database answers (token endpoint, the feedback notify call, read-only `SELECT 1`) |
 | `src/status.js` | Staff status page (`/status`, all signed-in staff) and uptime history |
-| `src/errors.js`, `src/deploys.js` | Server/browser errors; deployments, deploy watch, owners-only rollback (`CF_DEPLOY_TOKEN`) |
+| `src/errors.js`, `src/deploys.js` | Server errors (5xx from Workers Observability + failed invocations; quiet-site rule)/browser errors; deployments, deploy watch, owners-only rollback (`CF_DEPLOY_TOKEN`) |
 | `src/drill.js` | Monthly restore drill into `DRILL_DB`: the ONLY file that drops anything |
 | `src/keys.js`, `src/review.js`, `src/people.js` | Key-expiry calendar; quarterly access review; directory and roles via the feedback tool's API |
 | `src/daily.js` | Daily jobs on the backup cron (ideas roll-up on Mondays, drill, keys, access review, usage snapshot, retention) |
@@ -69,7 +70,7 @@ sign-in, hosts, Access, DNS or deploys.
 - **Rollback** is owners-only, confirmed, audited, with the separate `CF_DEPLOY_TOKEN`; `CF_API_TOKEN` stays read-only.
 - **Crons**: keep 3. New daily work goes in `src/daily.js` (backup cron), new 5-minute work in the monitor or auto-fix run.
 - **Alerts**: owners can't be unsubscribed from `site_down` / `site_exposed`, `rollback_done`, `restore_drill_failed`,
-  `key_expiring`, `issue_critical`, `autofix_awaiting_approval`, the weekly digest (`backup_ok_weekly_digest`) or the `autofix_budget_*` alerts; `issue_assigned` only ever goes to the assignee; critical
+  `key_expiring`, `issue_critical`, `autofix_awaiting_approval`, `error_rate` (never for staging Workers), the weekly digest (`backup_ok_weekly_digest`) or the `autofix_budget_*` alerts; `issue_assigned` only ever goes to the assignee; critical
   alerts and `autofix_budget_*` ignore quiet hours. Auto-fix never spends past the pause level without an owner's approval. Keep
   messages plain (what, which site, since when, what was done, link). New alert types go in `EVENTS` and README.
 - **Never commit secrets, webhook URLs or personal email addresses** (this repository is public). Tests and examples

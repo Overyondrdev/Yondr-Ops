@@ -143,7 +143,7 @@
       kpi(failing.length, 'Problems now', failing.length > 0), kpi(ok.length + ' / ' + checks.length, 'Checks passing'),
       kpi(d.open_incidents, 'Open incidents'), kpi(d.last_monitor ? ago(d.last_monitor.started_at) : 'never', 'Last check'),
     ]));
-    var groups = [['gate', 'Sites (signed-out visit)'], ['public', 'overyondr.com'], ['errors', 'Server errors (last 15 minutes)'], ['deploy', 'Deploys'], ['cloudflare', 'Cloudflare setup'], ['usage', 'Usage today']];
+    var groups = [['gate', 'Sites (signed-out visit)'], ['public', 'overyondr.com'], ['errors', 'Server errors (last 15 minutes)'], ['deep', 'Databases answer (deep checks)'], ['deploy', 'Deploys'], ['cloudflare', 'Cloudflare setup'], ['usage', 'Usage today']];
     groups.forEach(function (g) {
       var list = checks.filter(function (c) { return c.kind === g[0]; });
       if (!list.length) return;

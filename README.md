@@ -49,7 +49,8 @@ Platform rules (sign-in, hosts, deploy lessons) live in `Overyondrdev/overyondr-
 | `src/overview.js`, `src/cfcache.js` | The Overview (one call), Cloudflare answers cached 5 minutes in `cf_cache` |
 | `src/issues.js` | Issues tracker: automatic issues, assignment and critical alerts, from feedback items |
 | `src/status.js` | Staff status page and uptime history (`check_history`) |
-| `src/errors.js` | Server errors per Worker (`errors:<worker>`), browser errors (`client_errors`) |
+| `src/errors.js` | Server errors per Worker (`errors:<worker>`: 5xx responses from Workers Observability + failed invocations), browser errors (`client_errors`) |
+| `src/deep.js` | Deep health checks: each portal's database answers (`deep:*`, `db:*`) |
 | `src/deploys.js` | Deployments per Worker, deploy watch, one-click rollback |
 | `src/drill.js` | Monthly restore drill into the scratch database `DRILL_DB` (the only place anything is dropped) |
 | `src/keys.js` | Key-expiry calendar and `key_expiring` alerts (never key values) |
@@ -129,7 +130,7 @@ With the `CF_API_TOKEN` secret (without it these show "not checked" and never al
 
 | Check | How often | Alert |
 | --- | --- | --- |
-| `errors:<worker>` for every Worker in `WORKERS` (`src/checks.js`): errors ÷ requests in the last 15 minutes (GraphQL `workersInvocationsAdaptive`) | 5 min | > 2 % with ≥ 20 requests = `error_rate` warning, > 10 % = high |
+| `errors:<worker>` for every Worker in `WORKERS` (`src/checks.js`): **server errors** in the last 15 minutes = responses with a 5xx status (Workers Observability, handled 500s included) or failed invocations (GraphQL `workersInvocationsAdaptive`), whichever is more; requests from the GraphQL dataset (README "Errors") | 5 min | `error_rate` when **≥ 2 server errors in 15 minutes whatever the traffic**, or **a new one in each of two runs in a row**, or **> 2 % with ≥ 20 requests**; **high** when > 10 % of requests fail, else warning. Staging Workers: shown, never sent |
 | `cf:access-seats`: Zero Trust users with an Access seat (`GET /accounts/<id>/access/users`) | daily | any seat in use = `access_seats_used` (warning). Without the "Access: Users Read" permission: "not checked" |
 
 
@@ -139,6 +140,23 @@ With the `CF_API_TOKEN` secret (without it these show "not checked" and never al
 | Access app **"Yondr sites (Google sign-in)"** lists every gated host (incl. `ops.`) and has a Bypass policy; **no** Access app on overyondrdev.com (the `*.overyondrdev.com` catch-all included) has a non-Bypass policy (owner: no Access seats, ever) | hourly | missing host = configuration changed (warning); a seat-costing policy = configuration changed (**high**) |
 | Workers, D1, KV, R2 vs `EXPECTED_INVENTORY` (= OPERATIONS.md §1) | hourly | new or missing = configuration changed (warning) |
 | Today's usage (UTC): Workers requests (100k), D1 rows read (5M) / written (100k), Workers AI neurons (10k) | hourly | ≥ 70 % warning, ≥ 90 % high |
+
+### Deep health checks
+
+The signed-out checks only prove that a site sends people to the sign-in; they never touch its database. Every 5
+minutes Ops also checks that each portal's **database answers** (`DEEP` in `src/checks.js`, `src/deep.js`; dashboard
+group "Databases answer"). Fine = an answer within 5 seconds; each live probe is retried once (after 1.5 s) before it
+counts. A failure = **site down (high)**: owners always get it.
+
+| Check | How | Needs |
+| --- | --- | --- |
+| `deep:assets` | `GET https://assets.overyondrdev.com/api/ops/usage` with `X-Ops-Token`: runs in the Asset Library Worker and reads its D1 (no personal data); 200 = fine | The secret **`OPS_READ_TOKEN`** on `yondr-asset-library` and the same value as **`ASSETS_OPS_READ_TOKEN`** on `yondr-ops` (owner; not set yet). Without them: "not checked", no alert |
+| `deep:feedback` | The answer to `POST /api/ops/notify`, which the auto-fix run already sends to the feedback tool every 5 minutes over the `FEEDBACK` binding with `OPS_INGEST_TOKEN` (`src/feedbackloop.js` records it); its handler reads the feedback D1. 200 = fine; no answer for 15 minutes = "not checked" | nothing new |
+| `db:yondr-feedback`, `db:yondr-ad-portal-db`, `db:yondr-asset-library`, `db:yondr-marketing-requests-db`, `db:yondr-christmas-cards` | `SELECT 1` through Ops' own **read-only** bindings (`readOnly()`): the database itself answers | nothing new |
+
+Not covered yet (the portal's own Worker reading its database): the Ad library, Marketing requests and Christmas
+cards have no token-only read endpoint. Each needs a small `GET /api/ops/health` (token-only, one `SELECT`, no
+personal data) plus a shared read token (a new secret on both Workers), then one line in `DEEP.checks`.
 
 **Adding a site** is one line in `GATE` in `src/checks.js` (plus its Worker name in `EXPECTED_INVENTORY`, and in
 `BUILDS` if it deploys with Workers Builds). Keep each check's `id` stable: history, mutes and incidents hang off it.
@@ -169,7 +187,7 @@ With the `CF_API_TOKEN` secret (without it these show "not checked" and never al
 | `autofix_budget_approved` | info | An owner approved more auto-fix spend for this month | **Owners always**, quiet hours ignored |
 | `feedback_critical` | high | Feedback marked critical (sent by the feedback tool via `/api/events`) | new people |
 | `daily_digest` | info | Every morning (first check after 08:00 UTC by default): open problems, incidents, backups, auto-fixes (and those waiting for an owner's approval), auto-fix spend this month and forecast, and a **Directory** line (people count; names of people added to or gone from the directory since the previous digest; names only in this email to admins, never in GitHub issues) | new people |
-| `error_rate` | warning / high | A Worker's error rate over 15 minutes is above 2 % / 10 % (≥ 20 requests) | opt-in |
+| `error_rate` | warning / high | A Worker answered with server errors (5xx, handled ones included): ≥ 2 in 15 minutes whatever the traffic, a new one in two runs in a row, or > 2 % of ≥ 20 requests; high above 10 %. Says which site, since when, how many, when, the first line of the latest error (redacted) and links to the Errors page. **Staging Workers never send it** (the check still fails and shows) | **Owners always** (can't be switched off; their quiet hours hold it back) + new people |
 | `client_errors_spike` | warning | More than `client_errors_threshold` (default 20) browser errors in 15 minutes for one project (at most hourly per project) | opt-in |
 | `deploy_regression` | high | 15 minutes after a deployment, errors are clearly up or a site check started failing (link to Deploys) | new people |
 | `rollback_done` | warning | An owner rolled a Worker back | **Owners always** |
@@ -346,11 +364,31 @@ API: `GET /api/ideas` (admins) → `{ rollups: [{ …, projects, themes }] }` (l
 
 ## Errors
 
-**Server errors** (needs `CF_API_TOKEN` with *Account Analytics: Read*): every monitoring run reads the last hour of
-`workersInvocationsAdaptive` (`sum { requests errors }` by `scriptName` and `datetimeFiveMinutes`) in one GraphQL
-request, stores it in `worker_error_stats` (8 days) and evaluates the last 15 minutes per Worker (check
-`errors:<worker>`, alert `error_rate`; thresholds `ERRORS` in `src/checks.js`). "Errors" are invocations that did not
-succeed (uncaught exceptions, exceeded CPU/memory, internal errors); a 5xx a Worker returns on purpose is not counted.
+**Server errors** come from two sources, read every monitoring run with `CF_API_TOKEN`:
+
+- **Workers analytics** (*Account Analytics: Read*): the last hour of `workersInvocationsAdaptive`
+  (`sum { requests errors }` by `scriptName` and `datetimeFiveMinutes`) in one GraphQL request. Its `errors` are
+  invocations that did not succeed (uncaught exceptions, exceeded CPU/memory); **a 500 a Worker returns itself counts
+  as a success there**. That is how the Asset Library's two 500s on 4 Dec 2026 01:20 UTC went unseen.
+- **Workers Observability** (*Workers Observability: Read*): two telemetry queries
+  (`POST /accounts/<id>/workers/observability/telemetry/query`, view `events`, last 15 minutes): responses with
+  `$workers.event.response.status ≥ 500` (at most 500 per run; more says "at least"), and error log lines
+  (`$metadata.level = error`, type `cf-worker`) for the message. The message is the first line of the error log of a
+  failed request, query strings removed and redacted like auto-fix issues (no personal data), at most 200 characters.
+  Cached in `cf_cache` (key `observability:5xx`, just under one run) so the dashboard never asks twice.
+
+Both are stored in `worker_error_stats` (`errors` and `server_errors` per 5 minutes, 8 days; totals use the larger
+per bucket) and the last 15 minutes become `errors:<worker>` (alert `error_rate`; `ERRORS` in `src/checks.js`):
+
+- **≥ 2 server errors in 15 minutes**, whatever the traffic (quiet sites: 2 errors in 5 requests is people seeing errors);
+- **a new server error in each of two runs in a row** (Ops remembers the newest error it has seen per Worker:
+  setting `_server_error_runs`);
+- **> 2 % of requests with ≥ 20 requests** (busy sites);
+- severity **high** when > 10 % of requests fail, else warning; one error alone stays fine (the detail says so).
+
+Either source alone is enough (the detail says which one is missing and why); both missing = "not checked". Staging
+Workers (`staging: true` in `WORKERS`) are checked and shown, open incidents, but never send anything; the same goes
+for a staging site that is down (`gate:staging-*`), while an **exposed** staging site still alerts.
 
 **Browser errors**: the feedback widget/tool reports JavaScript errors to `POST /api/events` (ingest token) with
 `type: "client_errors"`:
@@ -940,10 +978,11 @@ Set each with `npx wrangler secret put NAME` (or dashboard → Workers → yondr
 
 | Secret | Needed for | How to create, exact permissions |
 | --- | --- | --- |
-| `CF_API_TOKEN` | Deploy, Access, inventory, usage, server-error and Access-seat checks; Deploys page; setup gaps | **User** API token (My Profile → API Tokens → Create; the Workers Builds API rejects account-owned tokens). Account `3fac6c19…8085` only, all **Read**: *Account · Workers Scripts: Read* (also deployments, versions and secret names), *Account · Workers Builds Configuration: Read*, *Account · Access: Apps and Policies: Read*, *Account · Access: Users: Read* (**new**, Access seats), *Account · D1: Read*, *Account · Workers KV Storage: Read*, *Account · Workers R2 Storage: Read*, *Account · Account Analytics: Read* (usage and server errors). Existing tokens: edit the token and add *Access: Users Read* |
+| `CF_API_TOKEN` | Deploy, Access, inventory, usage, server-error and Access-seat checks; Deploys page; setup gaps | **User** API token (My Profile → API Tokens → Create; the Workers Builds API rejects account-owned tokens). Account `3fac6c19…8085` only, all **Read**: *Account · Workers Scripts: Read* (also deployments, versions and secret names), *Account · Workers Builds Configuration: Read*, *Account · Access: Apps and Policies: Read*, *Account · Access: Users: Read* (**new**, Access seats), *Account · D1: Read*, *Account · Workers KV Storage: Read*, *Account · Workers R2 Storage: Read*, *Account · Account Analytics: Read* (usage and server errors), *Account · Workers Observability: Read* (**new**, 5xx responses and error messages; without it `errors:<worker>` counts only failed invocations and says so). Existing tokens: edit the token and add *Access: Users Read* |
 | `CF_DEPLOY_TOKEN` | **Roll back** only | A **separate** user API token, account `3fac6c19…8085` only, *Account · Workers Scripts: Edit*. Only owners can use it (rollback button). Without it rollback is unavailable and the button says so. Set an expiry and put it in the Keys calendar |
 | `GITHUB_TOKEN` | One-click and automatic revert; auto-fix issues; pull-request backstop | Fine-grained personal access token of the **ops GitHub account** ("Auto-fix" → Setup; or a GitHub App token), resource owner **Overyondrdev**, *Only select repositories*: the ones in `ALLOWED_REPOS`. Repository permissions: **Contents: Read and write**, **Pull requests: Read and write**, **Issues: Read and write** (labels), Metadata: Read (automatic). For auto-merge, enable *Settings → General → Allow auto-merge* in each repo. Expiry ≤ 1 year: calendar it |
 | `OPS_INGEST_TOKEN` | `/api/events`, `/api/autofix/*` | Random, ≥ 32 characters: `openssl rand -hex 32`. The same value goes to the feedback tool (Worker secret) and GitHub Actions (org secret) |
+| `ASSETS_OPS_READ_TOKEN` | Deep check `deep:assets` (optional; owner sets it, not yet set) | Random, ≥ 32 characters: `openssl rand -hex 32`. The **same value** goes to the Asset Library as its `OPS_READ_TOKEN` secret (asset-library README). Read-only, usage numbers only, no personal data. Without it `deep:assets` shows "not checked" and Overview lists it under setup gaps |
 | `RESEND_API_KEY` | `resend` transport only | Resend → API Keys → *Sending access*, domain `overyondrdev.com` |
 | `SLACK_WEBHOOK_<NAME>` | Slack alerts | Slack → Apps → Incoming Webhooks → Add to channel → copy URL. One secret per channel, e.g. `SLACK_WEBHOOK_OPS` |
 | `OFFSITE_R2_ACCESS_KEY_ID`, `OFFSITE_R2_SECRET_ACCESS_KEY` | Offsite copy | R2 API token in the **second** Cloudflare account (`daaee4f6…348c`), **Object Read & Write**, bucket `yondr-backups-offsite` only ("Offsite copy" → Setting it up). Expiry ≤ 1 year: calendar it |
