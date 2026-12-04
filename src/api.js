@@ -44,7 +44,7 @@ async function status(env) {
   const muteBy = new Map(mutes.map((m) => [m.check_id, m]));
   const known = staticChecks();
   const ids = new Set(known.map((c) => c.id));
-  const kindOf = (id) => (id.startsWith('build:') ? 'deploy' : id.startsWith('cf:usage') ? 'usage' : id.startsWith('errors:') ? 'errors' : id.startsWith('cf:') ? 'cloudflare' : 'gate');
+  const kindOf = (id) => (id.startsWith('build:') ? 'deploy' : id.startsWith('cf:usage') ? 'usage' : id.startsWith('errors:') ? 'errors' : id.startsWith('deep:') || id.startsWith('db:') ? 'deep' : id.startsWith('cf:') ? 'cloudflare' : 'gate');
   const checks = [
     ...known,
     ...states.filter((s) => !ids.has(s.check_id)).map((s) => ({ id: s.check_id, site: s.site, kind: kindOf(s.check_id) })),
