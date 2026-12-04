@@ -62,6 +62,7 @@ Platform rules (sign-in, hosts, deploy lessons) live in `Overyondrdev/overyondr-
 | `src/auth.js` | Who is signed in (Yondr session; `DEV_EMAIL` locally) and their role (feedback tool's `admins` table) |
 | `src/readonly.js` | Read-only wrapper for other tools' databases |
 | `src/schema.js` | D1 schema of `yondr-ops`, applied automatically; additive changes only |
+| `src/resilience.js` | Brief retries for essential reads on the request path (`retryRead`) |
 | `src/yondr-session.js` | **Unchanged copy** of `overyondr-website-v1/auth/src/session.js` (CI compares) |
 | `public/` | Dashboard (`index.html`, `app.js`, `app.css`) and brand files; bundled into the Worker by `scripts/build-static.mjs` |
 | `scripts/check.mjs` | Repo rules: syntax, Wrangler safety, read-only foreign DBs, no personal emails or secrets |
@@ -238,6 +239,11 @@ One email per recipient (nobody sees the others' addresses).
 
 Left navigation (collapses behind **Menu** on phones). Every page is keyboard operable, works at 375 px and has
 loading, empty and error states.
+
+**Brief hiccups** (`src/resilience.js`): the dashboard retries a `GET` twice on a network error or 5xx (changes are sent
+once). On the server the role lookup and the public status retry briefly, and a failing schema check is logged and the
+request carries on (the tables exist); crons and the token routes still wait for the check, which is retried three
+times.
 
 **Person fields** (Alerts *Add a person*, issue assignee in *New issue*, the issue drawer and the Issues filter,
 *Give someone admin access*, key owner, Audit log *Who*) use the shared Yondr directory picker

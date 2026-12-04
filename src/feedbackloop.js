@@ -14,6 +14,7 @@
 // X-Ops-Token = OPS_INGEST_TOKEN, X-Yondr-Feedback: 1, Origin: ops) — never by writing FEEDBACK_DB. The feedback tool
 // sets Done (verified) or In review (reverted / rejected) with an automatic comment, once per fix and event. Every call
 // is in the fix's timeline and the audit log; a failed call is retried by the 5-minute auto-fix run (feedback_sync_pending).
+import { recordFeedbackProbe } from './deep.js';
 import { addEvent, alertFor } from './autofix.js';
 import { OPS_ORIGIN } from './people.js';
 
@@ -135,7 +136,16 @@ export async function runFeedbackLoop(env, { nowMs = Date.now(), limit = 5 } = {
   const { results } = await env.DB.prepare('SELECT * FROM autofixes WHERE feedback_sync_pending IS NOT NULL ORDER BY updated_at LIMIT ?').bind(limit).all();
   for (const e of results) { await syncFeedback(env, e, e.feedback_sync_pending, { nowMs }); out.retried++; }
   if (env.FEEDBACK) {
-    try { const r = await callFeedback(env, 'notify', {}); out.emails = r.status === 200 ? r.data : { status: r.status }; } catch (e) { out.emails = { error: e.message }; }
+    // Its answer is also the deep check deep:feedback (src/deep.js): the handler reads the feedback tool's database.
+    const started = Date.now();
+    try {
+      const r = await callFeedback(env, 'notify', {});
+      out.emails = r.status === 200 ? r.data : { status: r.status };
+      await recordFeedbackProbe(env.DB, { status: r.status, ms: Date.now() - started }, nowMs);
+    } catch (e) {
+      out.emails = { error: e.message };
+      await recordFeedbackProbe(env.DB, { status: 0, ms: Date.now() - started, error: e.message }, nowMs);
+    }
   }
   return out;
 }

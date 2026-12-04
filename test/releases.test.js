@@ -14,9 +14,13 @@ const rows = (sql, ...a) => env.DB.sqlite.prepare(sql).all(...a).map((r) => ({ .
 const MIN = 60_000;
 const T0 = Date.parse('2026-11-27T10:00:00Z');
 
-test('server errors: thresholds (≥ 20 requests; > 2 % warning, > 10 % high)', () => {
-  assert.equal(evaluateErrors('w', 19, 19).ok, true, 'too few requests to judge');
-  assert.equal(evaluateErrors('w', 100, 2).ok, true, 'exactly 2 % is fine');
+test('server errors: thresholds (≥ 2 errors whatever the traffic; ≥ 20 requests: > 2 % warning; > 10 % high)', () => {
+  assert.equal(evaluateErrors('w', 19, 1).ok, true, 'one error on a quiet site alone does not alert');
+  assert.equal(evaluateErrors('w', 100, 1).ok, true, '1 % is fine');
+  assert.equal(evaluateErrors('w', 19, 19).severity, 'high', 'a quiet site failing every request alerts (it used to be "too few requests")');
+  const quiet = evaluateErrors('w', 100, 2);
+  assert.equal(quiet.ok, false, '2 errors alert even at 2 %');
+  assert.equal(quiet.severity, 'warning');
   const warn = evaluateErrors('w', 100, 3);
   assert.equal(warn.ok, false);
   assert.equal(warn.severity, 'warning');
@@ -36,15 +40,20 @@ test('server errors: one GraphQL read per run, stored per 5 minutes, one check p
     { worker: 'yondr-ad-portal', bucket: new Date(T0 - 40 * MIN).toISOString(), requests: 100, errors: 90 }, // outside the 15 minutes
     { worker: 'yondr-feedback', bucket: new Date(T0 - 5 * MIN).toISOString(), requests: 500, errors: 1 },
   ];
-  const r = await errorChecks(env, T0, { fetchFn: async () => buckets });
+  const r = await errorChecks(env, T0, { fetchFn: async () => buckets, fetch5xx: async () => ({}) });
   assert.equal(r.find((x) => x.id === 'errors:yondr-ad-portal').severity, 'high');
   assert.equal(r.find((x) => x.id === 'errors:yondr-feedback').ok, true);
   assert.equal(rows('SELECT COUNT(*) AS n FROM worker_error_stats')[0].n, 3);
-  // The real query: dataset and fields as documented.
-  const calls = mockFetch(t, async () => Response.json({ data: { viewer: { accounts: [{ workersInvocationsAdaptive: [
-    { sum: { requests: 40, errors: 4 }, dimensions: { scriptName: 'yondr-auth', datetimeFiveMinutes: new Date(T0 - 5 * MIN).toISOString() } }] }] } } }));
-  const live = await errorChecks(env, T0);
-  assert.match(calls[0].init.body, /workersInvocationsAdaptive/);
+  // The real queries: GraphQL dataset and the Workers Observability telemetry query, as documented.
+  env.DB.sqlite.exec('DELETE FROM cf_cache');
+  const calls = mockFetch(t, async (url) => (url.includes('/observability/') ? Response.json({ success: true, result: { events: { events: [] } } })
+    : Response.json({ data: { viewer: { accounts: [{ workersInvocationsAdaptive: [
+      { sum: { requests: 40, errors: 4 }, dimensions: { scriptName: 'yondr-auth', datetimeFiveMinutes: new Date(T0 - 5 * MIN).toISOString() } }] }] } } })));
+  const live = await errorChecks(env, T0 + 5 * MIN);
+  assert.ok(calls.some((c) => /workersInvocationsAdaptive/.test(c.init.body)));
+  const obs = calls.filter((c) => c.url.endsWith('/workers/observability/telemetry/query'));
+  assert.equal(obs.length, 2, 'two telemetry queries: 5xx responses and error logs');
+  assert.match(obs[0].init.body, /\$workers\.event\.response\.status/);
   assert.equal(live.find((x) => x.id === 'errors:yondr-auth').severity, 'warning');
 });
 
@@ -95,13 +104,13 @@ test('deploy watch: a new deployment is watched for 15 minutes; a regression ale
   await watchDeploys(env, { nowMs: T0, listFn });
   assert.equal(rows('SELECT status FROM deploy_watch')[0].status, 'baseline');
   // Before the deploy: a clean hour.
-  env.DB.sqlite.prepare('INSERT INTO worker_error_stats VALUES (?, ?, 200, 0)').run('yondr-ad-portal', new Date(T0 - 30 * MIN).toISOString());
+  env.DB.sqlite.prepare('INSERT INTO worker_error_stats (worker, bucket, requests, errors) VALUES (?, ?, 200, 0)').run('yondr-ad-portal', new Date(T0 - 30 * MIN).toISOString());
   deployments['yondr-ad-portal'] = [dep('d2', T0, 'v2'), ...deployments['yondr-ad-portal']];
   let out = await watchDeploys(env, { nowMs: T0 + 2 * MIN, listFn });
   assert.equal(out.new, 1);
   assert.equal(rows("SELECT status FROM deploy_watch WHERE deployment_id = 'd2'")[0].status, 'watching');
   // After: errors jump.
-  env.DB.sqlite.prepare('INSERT INTO worker_error_stats VALUES (?, ?, 100, 30)').run('yondr-ad-portal', new Date(T0 + 5 * MIN).toISOString());
+  env.DB.sqlite.prepare('INSERT INTO worker_error_stats (worker, bucket, requests, errors) VALUES (?, ?, 100, 30)').run('yondr-ad-portal', new Date(T0 + 5 * MIN).toISOString());
   out = await watchDeploys(env, { nowMs: T0 + 10 * MIN, listFn });
   assert.equal(out.watching, 1, 'still inside the 15 minutes');
   out = await watchDeploys(env, { nowMs: T0 + 16 * MIN, listFn });

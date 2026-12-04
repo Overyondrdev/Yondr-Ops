@@ -1,6 +1,8 @@
 // D1 schema for yondr-ops (its OWN database, `yondr-ops`, binding DB). Applied idempotently on the first request or
 // cron run of each isolate, so a fresh database needs no manual migration. Every change must be ADDITIVE and
 // IDEMPOTENT (`IF NOT EXISTS`; new nullable columns via ADDED_COLUMNS). Never drop, rename or rewrite.
+import { sleep } from './resilience.js';
+
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
@@ -380,6 +382,8 @@ export const SCHEMA = [
 //     started_at     when the GitHub issue was opened (the hourly limit counts these)
 //     merged_at, deployed_at, verified_at, verify_detail   post-merge verification
 export const ADDED_COLUMNS = [
+  //   server errors (src/errors.js): responses with a 5xx status per 5 minutes (Workers Observability), handled 500s included
+  ['worker_error_stats', 'server_errors', 'INTEGER'],
   ['autofixes', 'payload', 'TEXT'],
   ['autofixes', 'classified_by', 'TEXT'],
   ['autofixes', 'attempts', 'INTEGER'],
@@ -419,10 +423,28 @@ export async function applySchema(db) {
   await addMissingColumns(db);
 }
 
+/** applySchema(), retried: D1 now and then answers "internal error" for a moment (Asset Library, 4 Dec 2026). */
+export async function applyWithRetry(db, { tries = 3, wait = sleep } = {}) {
+  for (let i = 1; ; i++) {
+    try { return await applySchema(db); } catch (e) {
+      if (i >= tries) throw e;
+      await wait(150 * i * i);
+    }
+  }
+}
+
 let ready = null;
+/** Create missing tables/columns once per isolate (crons and token routes await this). */
 export function ensureSchema(db) {
-  if (!ready) ready = applySchema(db).catch((e) => { ready = null; throw e; });
+  if (!ready) ready = applyWithRetry(db).catch((e) => { ready = null; throw e; });
   return ready;
+}
+/**
+ * For dashboard requests: the schema already exists in production, so a failed check must not take the dashboard
+ * down. Logs and carries on; the next request (or the next cron) tries again.
+ */
+export async function ensureSchemaSoft(db) {
+  try { await ensureSchema(db); } catch (e) { console.error('schema check failed; serving anyway', e && e.message); }
 }
 /** For tests: forget that the schema was applied in this isolate. */
 export function resetSchemaCache() { ready = null; }
