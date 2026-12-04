@@ -22,7 +22,8 @@ import { touchSeen } from './people.js';
 import { runMonitor } from './monitor.js';
 import { triageFeedback } from './triage.js';
 import { runAutofix } from './verify.js';
-import { ensureSchema } from './schema.js';
+import { ensureSchema, ensureSchemaSoft } from './schema.js';
+import { retryRead } from './resilience.js';
 import { getSettings } from './settings.js';
 import { publicStatus } from './status.js';
 import { FILES } from './static.generated.js';
@@ -60,6 +61,15 @@ function serveFile(request, path) {
 }
 function notFound() {
   return new Response('Not found', { status: 404, headers: { ...COMMON, 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
+// An unexpected error on a page is a calm message with "Try again", not a JSON blob.
+const ERROR_PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+  '<title>Please try again · Yondr Ops</title></head><body><main><h1>Something went wrong for a moment</h1>' +
+  '<p>Please try again in a few seconds.</p><p><a href="">Try again</a></p></main></body></html>';
+function errorPage() {
+  return new Response(ERROR_PAGE, { status: 503, headers: { ...COMMON, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
+    'retry-after': '2', 'content-security-policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'" } });
 }
 
 async function tokenRoute(request, env, key) {
@@ -103,15 +113,16 @@ export default {
       if (isApi) {
         const problem = csrfProblem(request, env);
         if (problem) return json({ error: problem }, 403);
-        const role = await roleOf(env, user.email);
+        // A passing D1 hiccup is not an error: the role lookup retries briefly, the schema check never fails a request.
+        const role = await retryRead(() => roleOf(env, user.email));
         const route = path.slice('/api/'.length);
-        await ensureSchema(env.DB);
+        await ensureSchemaSoft(env.DB);
         const seen = touchSeen(env.DB, user.email).catch(() => {});
         if (ctx && ctx.waitUntil) ctx.waitUntil(seen); else await seen;
         if (!role) {
           // Every signed-in @overyondr.com person (staff) may read the status page; everything else is admins only.
           if (method === 'GET' && route === 'me') return json({ email: user.email, name: user.name, role: null, staff: true });
-          if (method === 'GET' && route === 'status/public') return json(await publicStatus(env.DB));
+          if (method === 'GET' && route === 'status/public') return json(await retryRead(() => publicStatus(env.DB)));
           return json({ error: 'Admins only. Ask an owner to add you in the feedback tool (People).' }, 403);
         }
         return await handleApi(request, env, ctx, route, { ...user, role });
@@ -122,6 +133,7 @@ export default {
       return notFound();
     } catch (e) {
       console.error('request failed', method, path, e && e.stack);
+      if (!isApi && (method === 'GET' || method === 'HEAD')) return errorPage();
       return json({ error: 'Something went wrong. Please try again.' }, 500);
     }
   },

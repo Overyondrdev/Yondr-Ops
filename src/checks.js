@@ -157,18 +157,48 @@ export const WORKERS = [
   { worker: 'yondr-asset-library', label: 'Asset Library', gates: ['gate:assets'] },
   { worker: 'yondr-christmas-cards', label: 'Christmas cards', gates: ['gate:cards'] },
   { worker: 'yondr-marketing-requests', label: 'Marketing requests', gates: ['gate:requests'] },
-  { worker: 'yondr-marketing-requests-staging', label: 'Marketing requests (staging)', gates: ['gate:staging-requests'] },
-  { worker: 'yondr-christmas-cards-staging', label: 'Christmas cards (staging)', gates: ['gate:staging-cards'] },
-  { worker: 'yondr-ad-portal-staging', label: 'Ad library (staging)', gates: ['gate:staging-ads'] },
-  { worker: 'yondr-asset-library-staging', label: 'Asset Library (staging)', gates: ['gate:staging-assets'] },
-  { worker: 'yondr-feedback-staging', label: 'Feedback tool (staging)', gates: ['gate:staging-feedback'] },
+  // Staging twins (fictional data): checked and shown, never paged (staging: true).
+  { worker: 'yondr-marketing-requests-staging', label: 'Marketing requests (staging)', gates: ['gate:staging-requests'], staging: true },
+  { worker: 'yondr-christmas-cards-staging', label: 'Christmas cards (staging)', gates: ['gate:staging-cards'], staging: true },
+  { worker: 'yondr-ad-portal-staging', label: 'Ad library (staging)', gates: ['gate:staging-ads'], staging: true },
+  { worker: 'yondr-asset-library-staging', label: 'Asset Library (staging)', gates: ['gate:staging-assets'], staging: true },
+  { worker: 'yondr-feedback-staging', label: 'Feedback tool (staging)', gates: ['gate:staging-feedback'], staging: true },
   { worker: 'yondr-ops', label: 'Yondr Ops', gates: [] },
 ];
 export const workerOf = (name) => WORKERS.find((w) => w.worker === name) || null;
+/** Staging twins hold fictional data: their checks run and show on the dashboard, but never page anyone. */
+export const isStagingWorker = (name) => /-staging$/.test(String(name || '')) || !!(workerOf(name) || {}).staging;
+export const isStagingCheck = (id) => /^gate:staging-/.test(String(id || ''));
 
-// Server errors per Worker (src/errors.js, every 5 minutes with CF_API_TOKEN): over the last `windowMinutes`, with at
-// least `minRequests` requests, an error rate above warnPct = warning, above highPct = high.
-export const ERRORS = { every: 5, windowMinutes: 15, minRequests: 20, warnPct: 2, highPct: 10, keepDays: 8 };
+// ---------------------------------------------------------------------------------------------------------------
+// 7. Deep health checks (src/deep.js, every 5 minutes): the signed-out gate checks only prove the sign-in redirect;
+//    these prove the portal's DATABASE answers. Fine = an answer within timeoutMs (one retry after 1.5 s).
+//    kind 'endpoint': a token-only read endpoint of the portal (GET, header X-Ops-Token = env[token]); without the
+//                     secret it shows "not checked" and never alerts.
+//    kind 'feedback': the feedback tool's POST /api/ops/notify, which Ops already calls every 5 minutes over the
+//                     FEEDBACK service binding with OPS_INGEST_TOKEN (src/feedbackloop.js records the answer).
+//    kind 'd1':       a `SELECT 1` through Ops' own read-only binding of the portal's D1 database (src/readonly.js).
+// A failure = site_down (high). Staging is not listed here.
+// ---------------------------------------------------------------------------------------------------------------
+export const DEEP = { every: 5, timeoutMs: 5000, staleMinutes: 15, checks: [
+  { id: 'deep:assets', site: 'Asset Library (database via the Worker)', kind: 'endpoint', url: 'https://assets.overyondrdev.com/api/ops/usage', token: 'ASSETS_OPS_READ_TOKEN' },
+  { id: 'deep:feedback', site: 'Feedback tool (database via the Worker)', kind: 'feedback' },
+  { id: 'db:yondr-feedback', site: 'Feedback tool database', kind: 'd1', binding: 'FEEDBACK_DB' },
+  { id: 'db:yondr-ad-portal-db', site: 'Ad library database', kind: 'd1', binding: 'ADS_DB' },
+  { id: 'db:yondr-asset-library', site: 'Asset Library database', kind: 'd1', binding: 'ASSETS_DB' },
+  { id: 'db:yondr-marketing-requests-db', site: 'Marketing requests database', kind: 'd1', binding: 'REQUESTS_DB' },
+  { id: 'db:yondr-christmas-cards', site: 'Christmas cards database', kind: 'd1', binding: 'CARDS_DB' },
+] };
+
+// Server errors per Worker (src/errors.js, every 5 minutes with CF_API_TOKEN). "Server errors" = responses with a 5xx
+// status (Workers Observability, handled 500s included) or failed invocations (Workers analytics), whichever is more.
+// Over the last `windowMinutes` it alerts (error_rate) when:
+//   - quietMin or more server errors, whatever the traffic (quiet sites: 2 errors in 5 requests is people seeing errors);
+//   - a new server error in each of two consecutive runs;
+//   - with at least `minRequests` requests, an error rate above warnPct (busy sites).
+// Severity: high when the rate is above highPct, else warning. Staging Workers are checked but never page anyone.
+// obsLimit: 5xx events read per run at most (more still alerts; the count then says "at least").
+export const ERRORS = { every: 5, windowMinutes: 15, minRequests: 20, warnPct: 2, highPct: 10, quietMin: 2, obsLimit: 500, keepDays: 8 };
 // Browser errors reported by the feedback widget: more than `client_errors_threshold` (setting, default 20) in this
 // many minutes for one project = client_errors_spike (at most one alert per project per hour).
 export const CLIENT_ERRORS = { windowMinutes: 15, realertMinutes: 60, maxSamples: 10 };
@@ -180,7 +210,9 @@ export const DEPLOY_WATCH = { watchMinutes: 15, baselineMinutes: 60, minRequests
 
 // Secrets each Worker needs (names only; Overview "setup gaps", read with GET .../workers/scripts/<name>/settings).
 export const EXPECTED_SECRETS = {
-  'yondr-ops': ['CF_API_TOKEN', 'CF_DEPLOY_TOKEN', 'GITHUB_TOKEN', 'OPS_INGEST_TOKEN', 'RESEND_API_KEY'],
+  'yondr-ops': ['CF_API_TOKEN', 'CF_DEPLOY_TOKEN', 'GITHUB_TOKEN', 'OPS_INGEST_TOKEN', 'RESEND_API_KEY', 'ASSETS_OPS_READ_TOKEN'],
+  // The same random value as ASSETS_OPS_READ_TOKEN in yondr-ops: the deep check deep:assets (README "Deep health checks").
+  'yondr-asset-library': ['OPS_READ_TOKEN'],
   'yondr-feedback': ['OPS_INGEST_TOKEN'],
   'yondr-christmas-cards': ['RESEND_API_KEY'],
   'yondr-marketing-requests-staging': ['STAGING_TEST_PRIVATE_JWK'],

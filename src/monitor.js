@@ -1,8 +1,9 @@
 // The 5-minute monitoring run: signed-out gate checks, overyondr.com, Cloudflare API checks (each at its own
 // cadence), then the state machine and alerts. Also sends the daily digest once a day.
 import { dispatch } from './alerts.js';
-import { ACCESS, ACCESS_SEATS, BUILDS, DIRECTORY, ERRORS, EXPECTED_INVENTORY, GATE, PUBLIC_SITE, USAGE } from './checks.js';
+import { ACCESS, ACCESS_SEATS, BUILDS, DEEP, DIRECTORY, ERRORS, EXPECTED_INVENTORY, GATE, PUBLIC_SITE, USAGE, isStagingCheck } from './checks.js';
 import { accessCheck, accessSeatsCheck, buildChecks, inventoryChecks, usageChecks } from './cloudflare.js';
+import { deepChecks } from './deep.js';
 import { maybeDailyDigest } from './digest.js';
 import { directoryCheck } from './directory.js';
 import { errorChecks } from './errors.js';
@@ -39,6 +40,8 @@ async function gateResult(check, probeFn) {
     await new Promise((ok) => setTimeout(ok, 1500));
     r = evaluateGate(check, await probeFn(check.url));
   }
+  // Staging twins (fictional data) never page anyone for being down; an exposed staging site still does (security).
+  if (r.ok === false && isStagingCheck(check.id) && r.event !== 'site_exposed') r.page = false;
   return r;
 }
 
@@ -63,6 +66,7 @@ export async function collect(env, nowMs, { force = false, probeFn = probe, extr
     ['errors', ERRORS.every, () => errorChecks(env, nowMs)],
     ['seats', ACCESS_SEATS.every, () => accessSeatsCheck(env).then((r) => [r])],
     ['directory', DIRECTORY.every, () => directoryCheck(env, nowMs).then((r) => [r])],
+    ['deep', DEEP.every, () => deepChecks(env, nowMs)],
   ];
   for (const [group, every, run] of groups) {
     if (await due(db, group, every, nowMs, force)) {
@@ -84,7 +88,8 @@ export async function runMonitor(env, { nowMs = Date.now(), force = false, probe
   const summary = { checks: results.length, failing: 0, unknown: 0, alerts: 0 };
   for (const r of results) {
     const prev = states.get(r.id) || null;
-    const muted = isMuted(mutes.get(r.id), nowMs);
+    // page: false (staging): the check fails, shows and opens an incident like any other, but nobody is sent anything.
+    const muted = isMuted(mutes.get(r.id), nowMs) || r.page === false;
     const d = decide(prev, r, nowMs, { realertMinutes: settings.realert_minutes, muted });
     const incidentId = await applyResult(db, r, d, prev, nowMs);
     // Issues (src/issues.js): an incident opens one (or adds to the check's open issue); resolving it resolves the issue.
@@ -101,7 +106,7 @@ export async function runMonitor(env, { nowMs = Date.now(), force = false, probe
       const res = d.alert === 'resolved' ? prev : r;
       await dispatch(env, {
         type: res.event, kind: d.alert, severity: res.severity, title: res.title, site: r.site, detail: r.detail,
-        since: d.alert === 'resolved' ? prev.since : d.state.since, incident_id: incidentId,
+        since: d.alert === 'resolved' ? prev.since : d.state.since, incident_id: incidentId, ...(r.link ? { link: r.link } : {}),
       }, { settings, nowMs }).catch((e) => console.error('alert failed', r.id, e && e.stack));
     }
   }

@@ -1,0 +1,93 @@
+{
+ "_note": "Workers Observability telemetry query results for 2026-12-04 01:15-01:30 UTC (the Asset Library incident), trimmed to the fields Ops reads. No personal data.",
+ "responses": {
+  "events": {
+   "events": [
+    {
+     "timestamp": 1796347226684,
+     "$metadata": {
+      "service": "yondr-asset-library",
+      "type": "cf-worker-event",
+      "level": "error",
+      "requestId": "342c8b3118f22c41ed39933a539023f7",
+      "message": "GET https://assets.overyondrdev.com/api/me",
+      "trigger": "GET /api/me"
+     },
+     "$workers": {
+      "scriptName": "yondr-asset-library",
+      "eventType": "fetch",
+      "outcome": "ok",
+      "event": {
+       "path": "/api/me",
+       "response": {
+        "status": 500
+       }
+      }
+     }
+    },
+    {
+     "timestamp": 1796347223885,
+     "$metadata": {
+      "service": "yondr-asset-library",
+      "type": "cf-worker-event",
+      "level": "error",
+      "requestId": "a626dfc7efd51585bd215bc6f9552722",
+      "message": "GET https://assets.overyondrdev.com/api/me",
+      "trigger": "GET /api/me"
+     },
+     "$workers": {
+      "scriptName": "yondr-asset-library",
+      "eventType": "fetch",
+      "outcome": "ok",
+      "event": {
+       "path": "/api/me",
+       "response": {
+        "status": 500
+       }
+      }
+     }
+    }
+   ],
+   "count": 2
+  }
+ },
+ "logs": {
+  "events": {
+   "events": [
+    {
+     "timestamp": 1796347226684,
+     "$metadata": {
+      "service": "yondr-asset-library",
+      "type": "cf-worker",
+      "level": "error",
+      "requestId": "342c8b3118f22c41ed39933a539023f7",
+      "message": "request failed GET /api/me Error: D1_ERROR: internal error; reference = e_fPYqxG_98702db1f66947c7b667475a60f088ba\n    at D1DatabaseSessionAlwaysPrimary._sendOrThrow (cloudflare-internal:d1-api:191:19)\n    at async cloudflare-internal:d1-api:140:19\n    at async apply (file:///bundle/index.js:2813:3)\n    at async Object.fetch (file:///bundle/index.js:6205:9)",
+      "trigger": "GET /api/me"
+     },
+     "$workers": {
+      "scriptName": "yondr-asset-library",
+      "eventType": "fetch",
+      "outcome": null
+     }
+    },
+    {
+     "timestamp": 1796347223885,
+     "$metadata": {
+      "service": "yondr-asset-library",
+      "type": "cf-worker",
+      "level": "error",
+      "requestId": "a626dfc7efd51585bd215bc6f9552722",
+      "message": "request failed GET /api/me Error: D1_ERROR: internal error; reference = e_fPYqxG_538e4889734f4cc384b1a8724698f36a\n    at D1DatabaseSessionAlwaysPrimary._sendOrThrow (cloudflare-internal:d1-api:191:19)\n    at async cloudflare-internal:d1-api:470:19\n    at async apply (file:///bundle/index.js:2815:19)\n    at async Object.fetch (file:///bundle/index.js:6205:9)",
+      "trigger": "GET /api/me"
+     },
+     "$workers": {
+      "scriptName": "yondr-asset-library",
+      "eventType": "fetch",
+      "outcome": null
+     }
+    }
+   ],
+   "count": 2
+  }
+ }
+}

@@ -32,7 +32,7 @@ export const EVENTS = {
   feedback_critical: { label: 'Critical feedback', severity: 'high', help: 'Someone sent feedback marked critical.' },
   daily_digest: { label: 'Daily digest', severity: 'info', help: 'Every morning: open problems, incidents and backups of the last day.' },
   // v2: catch problems before people notice (README "Errors", "Deploys", "Restore drill", "Keys", "Issues").
-  error_rate: { label: 'Server errors', severity: 'warning', help: 'A Worker answered more than 2 % of requests with an error in the last 15 minutes (high above 10 %).' },
+  error_rate: { label: 'Server errors', severity: 'warning', ownerForced: true, ownerQuiet: true, help: 'A Worker answered with server errors (5xx, handled ones included): 2 or more in 15 minutes whatever the traffic, a new one in two monitoring runs in a row, or more than 2 % of requests on a busy site. High when more than 10 % of requests fail. Staging Workers show in Ops but never send this. Owners always get it (their quiet hours apply).' },
   client_errors_spike: { label: 'Browser errors spike', severity: 'warning', help: 'The feedback widget saw more JavaScript errors on one project than usual (over 20 in 15 minutes by default).' },
   deploy_regression: { label: 'Deploy made things worse', severity: 'high', help: 'Within 15 minutes of a new deployment, errors went up or a site check started failing. Owners can roll back in one click (Deploys).' },
   rollback_done: { label: 'Rollback done', severity: 'warning', ownerForced: true, help: 'An owner rolled a Worker back to its previous version.' },
@@ -45,7 +45,7 @@ export const EVENTS = {
 export const EVENT_TYPES = Object.keys(EVENTS);
 // What a new person is subscribed to by email unless the admin chooses otherwise.
 export const DEFAULT_EVENTS = ['site_down', 'site_exposed', 'deploy_failed', 'backup_failed', 'autofix_failed', 'autofix_reverted', 'feedback_critical', 'daily_digest',
-  'deploy_regression', 'restore_drill_failed'];
+  'deploy_regression', 'restore_drill_failed', 'error_rate'];
 export const MIN_SEVERITY = { all: 'Everything', high: 'High and critical', critical: 'Critical only' };
 export const WEBHOOK_NAME = /^SLACK_WEBHOOK_[A-Z0-9_]{1,40}$/;
 
