@@ -39,6 +39,12 @@ test('a redirect to Cloudflare Access is a warning (costs seats), any other answ
   assert.equal(c.ok, false);
 });
 
+test('the people directory must not answer signed out; ops demands the sign-in', () => {
+  assert.equal(evaluateGate(byId('gate:auth-directory'), { status: 401 }).ok, true);
+  assert.equal(evaluateGate(byId('gate:auth-directory'), { status: 200 }).event, 'site_exposed');
+  assert.equal(evaluateGate(byId('gate:ops'), { status: 200 }).event, 'site_exposed');
+});
+
 test('cards uses its own /auth step', () => {
   const c = byId('gate:cards');
   assert.equal(evaluateGate(c, { status: 302, location: 'https://cards.overyondrdev.com/auth' }).ok, true);
@@ -61,7 +67,9 @@ test('status checks: sign-in page 200, widget 200, feedback API 401 (200 there =
 test('every host in the brief is checked, and the Bypass list includes ops itself', () => {
   const hosts = GATE.map((c) => new URL(c.url).hostname);
   for (const h of ['overyondrdev.com', 'www.overyondrdev.com', 'v1.overyondrdev.com', 'v2.overyondrdev.com', 'ads.overyondrdev.com',
-    'requests.overyondrdev.com', 'feedback.overyondrdev.com', 'cards.overyondrdev.com', 'auth.overyondrdev.com']) assert.ok(hosts.includes(h), h);
+    'requests.overyondrdev.com', 'feedback.overyondrdev.com', 'cards.overyondrdev.com', 'auth.overyondrdev.com', 'assets.overyondrdev.com',
+    'ops.overyondrdev.com', 'staging-ads.overyondrdev.com', 'staging-assets.overyondrdev.com', 'staging-cards.overyondrdev.com',
+    'staging-feedback.overyondrdev.com', 'staging-requests.overyondrdev.com']) assert.ok(hosts.includes(h), h);
   assert.ok(GATED_HOSTS.includes('ops.overyondrdev.com'));
 });
 

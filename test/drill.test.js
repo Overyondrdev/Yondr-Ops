@@ -118,7 +118,7 @@ test('key calendar: never key values; owners and the key owner are alerted once 
   const add = await call('/api/keys', { method: 'POST', body: { name: 'TEST_TOKEN', location: 'somewhere', expires_on: '2026-12-11', owner_email: 'cy.staff@overyondr.com' } });
   assert.equal(add.status, 201);
   const keys = (await call('/api/keys')).data.keys;
-  assert.equal(keys.length, 13, 'twelve seeded + one');
+  assert.equal(keys.length, 17, 'sixteen seeded + one');
   assert.ok(keys.every((k) => !('value' in k)));
   const now = Date.parse('2026-11-27T03:17:00Z');
   await checkKeys(env, { nowMs: now });

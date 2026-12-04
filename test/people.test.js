@@ -114,7 +114,7 @@ test('overview: one call with sites, incidents, issues, auto-fix, backups, setup
   assert.equal(d.feedback.new_total, 2);
   assert.ok(d.setup.secrets.find((s) => s.worker === 'yondr-ops').missing.includes('CF_API_TOKEN'));
   assert.equal(d.setup.secrets.find((s) => s.worker === 'yondr-feedback').unknown, true);
-  assert.equal(d.keys.total, 12);
+  assert.equal(d.keys.total, 16);
   assert.ok(d.access.next_review);
   assert.equal(d.issues.total, 0);
 });
