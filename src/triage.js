@@ -4,7 +4,8 @@
 //   2. The project must map to a repository (PROJECT_REPOS). Unknown → "triaged": a person decides.
 //   3. Only OBJECTIVE bugs (src/classify.js: Workers AI, or an admin's "Mark objective / subjective").
 //      SUBJECTIVE ones, even critical → "triaged": a person decides. Never an issue.
-//   4. The repository must have the auto-fix workflows (AUTOFIX_TARGETS[repo].workflow). Otherwise → a person.
+//   4. The repository must have the auto-fix workflows (AUTOFIX_TARGETS[repo].workflow; 'main' = once the workflow is on
+//      its main branch, src/builders.js). Otherwise → a person.
 //   5. Objective → "queued". If the kill switch `autofix_enabled` is on: CRITICAL ones start now; the others are started
 //      by the 5-minute run, at most `autofix_max_per_hour` per hour (and never more than AUTOFIX.hardCapPerHour).
 //   6. Spending (src/budget.js): when this month's Claude API spend reached the pause level, or one more fix could take
@@ -14,7 +15,8 @@
 // logged in autofix_events. No personal data reaches GitHub (the repositories are public).
 import { addEvent, alertFor } from './autofix.js';
 import { loadBudget, usd } from './budget.js';
-import { AUTOFIX, AUTOFIX_TARGETS, DASHBOARD_URL, PROJECT_REPOS } from './checks.js';
+import { AUTOFIX, DASHBOARD_URL, PROJECT_REPOS } from './checks.js';
+import { targetFor } from './builders.js';
 import { classify } from './classify.js';
 import { gh } from './github.js';
 import { getSettings } from './settings.js';
@@ -161,7 +163,7 @@ export async function triageFeedback(env, body, { nowMs = Date.now(), classifyFn
   }
 
   const repo = item.project ? PROJECT_REPOS[item.project] || null : null;
-  const target = repo ? AUTOFIX_TARGETS[repo] : null;
+  const target = repo ? await targetFor(env, repo, { nowMs }) : null;
   // Only bugs from known projects are worth classifying. An admin's "Mark objective / subjective" sticks.
   let classification = null;
   let classifiedBy = null;
@@ -269,7 +271,7 @@ export async function startFix(env, id, { settings, nowMs = Date.now() } = {}) {
   // Objective bugs (triage), or an owner's Implement of any item (src/implement.js).
   const ownerRequest = !!entry && entry.kind === 'implement';
   if (!entry || entry.status !== 'queued' || (entry.classification !== 'objective' && !ownerRequest) || !settings.autofix_enabled) return false;
-  const target = AUTOFIX_TARGETS[entry.repo];
+  const target = await targetFor(env, entry.repo, { nowMs });
   if (!target || !target.workflow) return false;
   // Spending (src/budget.js): paused, or one more fix could pass the budget → stays queued.
   const budget = await loadBudget(db, settings, nowMs);
@@ -359,7 +361,7 @@ export async function reclassify(env, id, classification, actor, { nowMs = Date.
   const settings = await getSettings(db);
   const repo = entry.repo !== UNKNOWN_REPO ? entry.repo : null;
   const reason = `Marked ${classification} by an admin.`;
-  const d = decide({ item, repo, target: repo ? AUTOFIX_TARGETS[repo] : null, classification: { classification, reason }, settings,
+  const d = decide({ item, repo, target: repo ? await targetFor(env, repo, { nowMs }) : null, classification: { classification, reason }, settings,
     startedLastHour: await startedSince(db, new Date(nowMs - 3_600_000).toISOString()), budget: await loadBudget(db, settings, nowMs) });
   const now = new Date(nowMs).toISOString();
   await db.prepare('UPDATE autofixes SET classification = ?, classification_reason = ?, classified_by = ?, status = ?, updated_at = ? WHERE id = ?')

@@ -5,13 +5,15 @@
 //   Approve and publish  owners only, confirmed, audited. Ops turns on auto-merge (squash) with GITHUB_TOKEN, pinned to
 //                        the commit the owner saw; if GitHub could merge straight away ("clean"), Ops merges it now.
 //                        From then on the fix continues as before: merge → deploy → verification → revert available.
+//                        Portals whose normal process is staging first (AUTOFIX_TARGETS[repo].staging): the owner also
+//                        confirms they tried the fix's branch on the staging twin (staging_checked; audited).
 //   Reject               owners only, confirmed, audited. Ops closes the pull request with a short comment; the fix is
 //                        "owner_rejected" and an Ops issue hands the bug to a person.
 // The 5-minute auto-fix run (src/verify.js) also finds open auto-fix pull requests whose checks passed but that never
 // reached "awaiting_approval" (a lost guard report, or a fix opened before this flow) and moves them there.
 import { ownerEmails } from './alerts.js';
 import { addEvent, alertFor } from './autofix.js';
-import { DASHBOARD_URL } from './checks.js';
+import { AUTOFIX_TARGETS, DASHBOARD_URL } from './checks.js';
 import { enableAutoMerge, gh } from './github.js';
 import { issueForAutofix } from './issues.js';
 import { CLOSED, syncFeedback } from './feedbackloop.js';
@@ -24,6 +26,15 @@ const FEEDBACK = 'https://feedback.overyondrdev.com';
 const FAILED = new Set(['failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure', 'stale']);
 
 const prNumber = (url) => { const m = /\/pull\/(\d+)/.exec(url || ''); return m ? Number(m[1]) : null; };
+const branchOf = (entry) => `autofix/ops-${entry.id}`;
+
+/** Staging first (the portal's normal process): where and how to try the fix before approving it, or null. Pure. */
+export function stagingOf(entry) {
+  const url = (AUTOFIX_TARGETS[entry.repo] || {}).staging;
+  if (!url) return null;
+  return { url, branch: branchOf(entry), how: `Deploy the branch ${branchOf(entry)} to staging (\`npm run deploy:staging\` in ${entry.repo}, with Cloudflare access) and try it on ${url}.` };
+}
+
 export function itemOf(entry) {
   try { return entry.payload ? JSON.parse(entry.payload) : {}; } catch { return {}; }
 }
@@ -58,6 +69,7 @@ export function approvalAlert(entry, { reminder = false, change = null } = {}) {
       entry.kind === 'implement' ? 'Requested by an owner (Implement in the feedback tool).' : null,
       change ? `The change: ${change.files} file${change.files === 1 ? '' : 's'}, +${change.additions} −${change.deletions}${change.names.length ? ` (${change.names.join(', ')})` : ''}.` : null,
       change && change.files_url ? `See the change: ${change.files_url}` : null,
+      stagingOf(entry) ? `Staging first: ${stagingOf(entry).how} Approving asks you to confirm that.` : null,
       reminder && entry.awaiting_at ? `Waiting since ${entry.awaiting_at.slice(0, 16).replace('T', ' ')} UTC.` : null,
       `Approve or reject it here: ${DASHBOARD_URL}/#autofix/${entry.id}`,
     ].filter(Boolean).join('\n'),
@@ -76,9 +88,10 @@ export async function approvalDetails(env, entry) {
     // The feedback item was closed (Done / Won't do) or deleted while this fix waited (src/feedbackloop.js).
     feedback_closed: entry.feedback_closed_at ? { at: entry.feedback_closed_at, as: entry.feedback_closed_as, label: CLOSED[entry.feedback_closed_as] || entry.feedback_closed_as } : null,
   };
+  const staging = stagingOf(entry);
   const n = prNumber(entry.pr_url);
-  if (!n) return { bug, pr: null, checks: null, error: 'No pull request recorded for this fix.' };
-  if (!env.GITHUB_TOKEN) return { bug, pr: null, checks: null, error: 'The GITHUB_TOKEN secret is not set, so ops cannot read the pull request.' };
+  if (!n) return { bug, staging, pr: null, checks: null, error: 'No pull request recorded for this fix.' };
+  if (!env.GITHUB_TOKEN) return { bug, staging, pr: null, checks: null, error: 'The GITHUB_TOKEN secret is not set, so ops cannot read the pull request.' };
   try {
     const pr = await gh(env, 'GET', `/repos/${entry.repo}/pulls/${n}`);
     const [files, runs] = await Promise.all([
@@ -87,6 +100,7 @@ export async function approvalDetails(env, entry) {
     ]);
     return {
       bug,
+      staging,
       pr: {
         number: pr.number, html_url: pr.html_url, files_url: `${pr.html_url}/files`, state: pr.state, merged: !!pr.merged, draft: !!pr.draft,
         head_sha: pr.head.sha, auto_merge: !!pr.auto_merge, additions: pr.additions, deletions: pr.deletions, changed_files: pr.changed_files,
@@ -95,7 +109,7 @@ export async function approvalDetails(env, entry) {
       checks: checksSummary(runs.check_runs),
     };
   } catch (e) {
-    return { bug, pr: null, checks: null, error: `Couldn't read the pull request from GitHub (${e.message}).` };
+    return { bug, staging, pr: null, checks: null, error: `Couldn't read the pull request from GitHub (${e.message}).` };
   }
 }
 
@@ -103,7 +117,7 @@ const audit = (db, actor, action, detail) =>
   db.prepare('INSERT INTO audit (actor, action, detail, created_at) VALUES (?, ?, ?, ?)').bind(actor, action, JSON.stringify(detail), new Date().toISOString()).run();
 
 /** POST /api/autofix/:id/approve (owners, CSRF): "Approve and publish". head_sha: the commit the owner looked at. */
-export async function approveAutofix(env, id, actor, { head_sha: seen, confirm_closed: confirmClosed = false } = {}) {
+export async function approveAutofix(env, id, actor, { head_sha: seen, confirm_closed: confirmClosed = false, staging_checked: stagingChecked = false } = {}) {
   const db = env.DB;
   const entry = await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(id).first();
   if (!entry) return { status: 404, body: { error: 'No such auto-fix.' } };
@@ -111,6 +125,11 @@ export async function approveAutofix(env, id, actor, { head_sha: seen, confirm_c
   // Its feedback item was closed or deleted: publishing needs the owner to say so explicitly (the safe default is Reject).
   if (entry.feedback_closed_at && !confirmClosed) {
     return { status: 409, body: { error: `The feedback item was ${entry.feedback_closed_as === 'deleted' ? 'deleted' : `closed as ${CLOSED[entry.feedback_closed_as] || entry.feedback_closed_as}`} on ${entry.feedback_closed_at.slice(0, 10)}. Reject the fix, or confirm that you still want to publish it.`, feedback_closed: true } };
+  }
+  // Staging first where the portal's normal process requires it: the owner confirms they tried it there.
+  const staging = stagingOf(entry);
+  if (staging && stagingChecked !== true) {
+    return { status: 409, body: { error: `This portal goes to staging first. ${staging.how} Then confirm that you tried it there.`, staging: true } };
   }
   if (!env.GITHUB_TOKEN) return { status: 409, body: { error: 'The GITHUB_TOKEN secret is not set, so ops cannot turn on auto-merge.' } };
   const n = prNumber(entry.pr_url);
@@ -160,7 +179,8 @@ export async function approveAutofix(env, id, actor, { head_sha: seen, confirm_c
   // No names in GitHub: the repositories are public.
   await gh(env, 'POST', `/repos/${entry.repo}/issues/${n}/comments`, { body: `Approved by an owner in Yondr Ops (${DASHBOARD_URL}/#autofix/${id}) for commit ${sha.slice(0, 7)}.` })
     .catch((e) => console.error('approve comment failed', e.message));
-  await audit(db, actor, 'autofix.approve', { id, pr: entry.pr_url, head_sha: sha, mode, ...(entry.feedback_closed_at ? { feedback_closed: entry.feedback_closed_as } : {}) });
+  await audit(db, actor, 'autofix.approve', { id, pr: entry.pr_url, head_sha: sha, mode, ...(entry.feedback_closed_at ? { feedback_closed: entry.feedback_closed_as } : {}),
+    ...(staging ? { staging_checked: true } : {}) });
   await syncProgress(env, await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(id).first());
   return { status: 200, body: { ok: true, mode, merge_sha: mergeSha } };
 }

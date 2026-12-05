@@ -6,15 +6,20 @@
 //            (src/approval.js). A fix waiting for approval is never timed out, failed or reverted for waiting: owners
 //            get a reminder every 24 hours instead.
 //   merged / deployed  verification: the target Worker's next production build of merge_sha (Workers Builds API,
-//            CF_API_TOKEN) and the site's signed-out checks (the 5-minute monitoring, GATE). If the build of the fix
-//            fails, or one of the repository's site checks starts failing after the merge → automatic revert (the
-//            same code as the dashboard's Revert button, actor "auto-revert") and autofix_reverted. If everything stays
-//            fine for AUTOFIX.verifyMinutes after the deploy → verified, and autofix_merged says what was checked.
+//            CF_API_TOKEN) and the site's checks (the 5-minute monitoring: GATE and the DEEP database checks). If the
+//            build of the fix fails, or one of the repository's site checks starts failing after the merge → automatic
+//            revert (the same code as the dashboard's Revert button, actor "auto-revert") and autofix_reverted. If
+//            everything stays fine for AUTOFIX.verifyMinutes after the deploy → verified, and autofix_merged says what
+//            was checked.
+//            Repositories deployed by hand (AUTOFIX_TARGETS deploy 'deployment', e.g. `npm run deploy`): the merge is
+//            not live until someone deploys, so Ops waits for the Worker's first deployment after the merge (Cloudflare
+//            deployments API; it can't tell the commit), counts site checks only from then, never verifies before it,
+//            and reminds the owners (autofix_deploy_needed) after AUTOFIX.buildWaitMinutes and then every 24 hours.
 import { addEvent, alertFor, revertAutofix } from './autofix.js';
 import { checksSummary, needsApproval, notifyApproval, remindApprovals } from './approval.js';
-import { AUTOFIX, AUTOFIX_TARGETS, GATE } from './checks.js';
+import { AUTOFIX, AUTOFIX_TARGETS, DEEP, GATE } from './checks.js';
 import { checkBudget } from './budget.js';
-import { watchDeploys } from './deploys.js';
+import { deploymentsCached, watchDeploys } from './deploys.js';
 import { buildForCommit } from './cloudflare.js';
 import { gh } from './github.js';
 import { ensureSchema } from './schema.js';
@@ -24,7 +29,25 @@ import { runFeedbackLoop, syncFeedback } from './feedbackloop.js';
 import { sweepProgress } from './implement.js';
 
 const MIN = 60_000;
-const siteOf = (id) => (GATE.find((g) => g.id === id) || {}).site || id;
+const DAY = 86_400_000;
+const siteOf = (id) => ([...GATE, ...DEEP.checks].find((g) => g.id === id) || {}).site || id;
+
+/**
+ * For repositories deployed by hand: the Worker's first deployment after the merge, in the same shape as
+ * buildForCommit ({ checked, reason } | { checked: true, build: null | { outcome: 'success', created_on } }).
+ */
+export async function deploymentAfter(env, worker, sinceIso, { listFn = async (e, w) => (await deploymentsCached(e, w)).value } = {}) {
+  if (!env.CF_API_TOKEN) return { checked: false, reason: 'CF_API_TOKEN is not set, so the deploy could not be watched.' };
+  if (!worker) return { checked: false, reason: 'This repository has no Worker to watch.' };
+  try {
+    const list = await listFn(env, worker);
+    const after = (list || []).filter((d) => d && d.created_on && Date.parse(d.created_on) > Date.parse(sinceIso))
+      .sort((a, b) => String(a.created_on).localeCompare(String(b.created_on)));
+    return { checked: true, build: after.length ? { outcome: 'success', created_on: after[0].created_on } : null };
+  } catch (e) {
+    return { checked: false, reason: `Couldn't read the Worker's deployments: ${e.message}` };
+  }
+}
 
 /**
  * The verification verdict for one merged fix. Pure.
@@ -34,7 +57,7 @@ const siteOf = (id) => (GATE.find((g) => g.id === id) || {}).site || id;
  *                 [{ id, site, since }]
  * @returns { action: 'revert' | 'deployed' | 'verified' | 'wait', reason?, detail? }
  */
-export function verdict(entry, build, failing, { nowMs, monitoring = true }) {
+export function verdict(entry, build, failing, { nowMs, monitoring = true, deploy = 'builds' }) {
   const merged = Date.parse(entry.merged_at);
   if (failing.length) {
     return { action: 'revert', reason: `${failing.map((f) => f.site).join(', ')} started failing after the fix was merged (${failing.map((f) => f.id).join(', ')}).` };
@@ -44,6 +67,14 @@ export function verdict(entry, build, failing, { nowMs, monitoring = true }) {
   }
   const checked = [];
   let liveSince = entry.deployed_at ? Date.parse(entry.deployed_at) : null;
+  if (!liveSince && deploy === 'deployment') {
+    // Deployed by hand: nothing is live before a deployment after the merge, and nothing is verified before it either.
+    if (build.checked && build.build) {
+      return { action: 'deployed', detail: `The Worker was deployed at ${String(build.build.created_on).slice(0, 16).replace('T', ' ')} UTC, after the merge (a deploy by hand: Ops can't tell its commit).` };
+    }
+    if (nowMs - merged < AUTOFIX.buildWaitMinutes * MIN) return { action: 'wait' };
+    return { action: 'deploy_needed', reason: build.checked ? `No deployment of the Worker since the merge ${Math.round((nowMs - merged) / MIN)} minutes ago.` : `${build.reason} The fix may not be live.` };
+  }
   if (!liveSince) {
     if (build.checked && build.build && build.build.outcome === 'success') {
       return { action: 'deployed', detail: `Production build of ${entry.merge_sha.slice(0, 7)} succeeded.` };
@@ -81,11 +112,11 @@ async function failingSince(db, gates, sinceIso) {
 const prNumber = (url) => { const m = /\/pull\/(\d+)/.exec(url || ''); return m ? Number(m[1]) : null; };
 
 /** The 5-minute auto-fix watch. Bounded by AUTOFIX.watchPerRun GitHub/Cloudflare lookups per run. */
-export async function watchFixes(env, { nowMs = Date.now(), settings, buildFn = buildForCommit } = {}) {
+export async function watchFixes(env, { nowMs = Date.now(), settings, buildFn = buildForCommit, deployFn = deploymentAfter } = {}) {
   const db = env.DB;
   settings = settings || await getSettings(db);
   const now = new Date(nowMs).toISOString();
-  const out = { timed_out: 0, merged: 0, closed: 0, awaiting: 0, reminded: 0, deployed: 0, verified: 0, reverted: 0 };
+  const out = { timed_out: 0, merged: 0, closed: 0, awaiting: 0, reminded: 0, deployed: 0, deploy_needed: 0, verified: 0, reverted: 0 };
   let lookups = 0;
 
   // 1. Issues the engine never answered.
@@ -147,10 +178,21 @@ export async function watchFixes(env, { nowMs = Date.now(), settings, buildFn = 
       e.merged_at = now;
     }
     const target = AUTOFIX_TARGETS[e.repo] || { worker: null, gates: [] };
-    const build = e.deployed_at ? { checked: true, build: { outcome: 'success' } } : await buildFn(env, target.worker, e.merge_sha, cache);
-    const failing = await failingSince(db, target.gates || [], e.merged_at);
-    const v = verdict(e, build, failing, { nowMs, monitoring: settings.monitoring_enabled });
-    if (v.action === 'deployed') {
+    const byHand = target.deploy === 'deployment';
+    const build = e.deployed_at ? { checked: true, build: { outcome: 'success' } }
+      : byHand ? await deployFn(env, target.worker, e.merged_at) : await buildFn(env, target.worker, e.merge_sha, cache);
+    // Deployed by hand: the site checks count only once the fix is live (a failure before that isn't the fix's).
+    const failing = byHand && !e.deployed_at ? [] : await failingSince(db, target.gates || [], byHand ? e.deployed_at : e.merged_at);
+    const v = verdict(e, build, failing, { nowMs, monitoring: settings.monitoring_enabled, deploy: target.deploy || 'builds' });
+    if (v.action === 'deploy_needed') {
+      // Remind the owners once, then every 24 hours while it waits (never reverted or failed for waiting).
+      if (e.deploy_reminded_at && nowMs - Date.parse(e.deploy_reminded_at) < DAY) continue;
+      await db.prepare('UPDATE autofixes SET deploy_reminded_at = ?, updated_at = ? WHERE id = ?').bind(now, now, e.id).run();
+      const how = `Deploy main of ${e.repo} (\`npm run deploy\`, README "Deploy") so the fix goes live; Ops then watches the site for ${AUTOFIX.verifyMinutes} minutes.`;
+      await addEvent(db, e.id, 'yondr-ops', e.status, `Merged but not live yet: ${v.reason} ${how}`);
+      await alertFor(env, e, 'autofix_deploy_needed', settings, { prefix: e.deploy_reminded_at ? 'Reminder: ' : '', detail: v.reason, done: how, nowMs });
+      out.deploy_needed++;
+    } else if (v.action === 'deployed') {
       await db.prepare("UPDATE autofixes SET status = 'deployed', deployed_at = ?, updated_at = ? WHERE id = ?").bind(now, now, e.id).run();
       await addEvent(db, e.id, 'yondr-ops', 'deployed', `${v.detail} Live; watching the site for ${AUTOFIX.verifyMinutes} minutes.`);
       out.deployed++;

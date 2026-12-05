@@ -72,11 +72,12 @@ export async function addEvent(db, id, actor, status, message) {
 
 export async function alertFor(env, entry, type, settings, extra = {}) {
   const verbs = { autofix_started: 'Auto-fix started', autofix_merged: 'Auto-fix live and verified', autofix_failed: 'Auto-fix failed', autofix_reverted: 'Auto-fix revert requested',
-    autofix_awaiting_approval: 'Auto-fix waiting for your approval', autofix_feedback_closed: 'Feedback closed while its auto-fix is under way' };
+    autofix_awaiting_approval: 'Auto-fix waiting for your approval', autofix_feedback_closed: 'Feedback closed while its auto-fix is under way',
+    autofix_deploy_needed: 'Auto-fix merged, waiting for a deploy' };
   // Waiting for approval: a warning (quiet hours apply), critical when the bug itself is critical (sent straight away).
   const sev = type === 'autofix_failed' ? 'high' : type === 'autofix_reverted' ? 'warning'
     : type === 'autofix_awaiting_approval' ? (entry.severity === 'critical' ? 'critical' : 'warning')
-    : type === 'autofix_feedback_closed' ? 'warning' : 'info';
+    : type === 'autofix_feedback_closed' || type === 'autofix_deploy_needed' ? 'warning' : 'info';
   const sent = await dispatch(env, {
     type, kind: 'event', severity: extra.severity || sev,
     title: `${extra.prefix || ''}${verbs[type]}: ${entry.title}`, site: entry.project || entry.repo,
