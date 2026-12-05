@@ -74,8 +74,9 @@ export const EXPECTED_INVENTORY = { every: 60,
   d1: ['yondr-feedback', 'yondr-ad-portal-db', 'yondr-asset-library', 'yondr-marketing-requests-db', 'yondr-christmas-cards', 'yondr-ops',
     'yondr-ops-restore-drill', 'yondr-marketing-requests-staging', 'yondr-christmas-cards-staging', 'yondr-ad-portal-db-staging', 'yondr-asset-library-staging', 'yondr-feedback-staging'],
   kv: ['yondr-feedback-screenshots', 'yondr-directory', 'yondr-feedback-screenshots-staging'],
+  // yondr-v1-licensed-fonts: V1's private bucket for the licensed 205TF webfonts (font licence, 5 Dec 2026).
   r2: ['yondr-ad-portal-assets', 'yondr-asset-library', 'yondr-marketing-requests-files', 'yondr-brand-public', 'yondr-ops-backups',
-    'yondr-marketing-requests-staging-files', 'yondr-ad-portal-assets-staging', 'yondr-asset-library-staging'],
+    'yondr-marketing-requests-staging-files', 'yondr-ad-portal-assets-staging', 'yondr-asset-library-staging', 'yondr-v1-licensed-fonts'],
 };
 
 export const ACCESS = { every: 60 };
