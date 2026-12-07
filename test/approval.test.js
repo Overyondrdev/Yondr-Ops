@@ -280,3 +280,17 @@ test('overview and daily digest list fixes waiting for approval', async () => {
   const digest = env.EMAIL.sent.find((m) => /Daily digest/.test(m.subject));
   assert.match(digest.text, /waiting for an owner's approval: 1/);
 });
+
+test('checksSummary: a cancelled run replaced by a newer run of the same check does not block approval', () => {
+  const runs = [
+    { id: 102, name: 'guard', status: 'completed', conclusion: 'success' },
+    { id: 101, name: 'guard', status: 'completed', conclusion: 'cancelled' },
+    { id: 100, name: 'build', status: 'completed', conclusion: 'success' },
+  ];
+  const s = checksSummary(runs);
+  assert.equal(s.state, 'passed');
+  assert.equal(s.runs.filter((r) => r.name === 'guard').length, 1);
+  // The newest run still decides: a newer failure fails.
+  assert.equal(checksSummary([{ id: 2, name: 'guard', status: 'completed', conclusion: 'failure' },
+    { id: 1, name: 'guard', status: 'completed', conclusion: 'success' }]).state, 'failed');
+});
