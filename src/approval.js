@@ -41,7 +41,15 @@ export function itemOf(entry) {
 
 /** The pull request's checks in one word. Pure. runs: GitHub check runs ({ name, status, conclusion, html_url }). */
 export function checksSummary(runs) {
-  const list = (runs || []).map((r) => ({ name: r.name, status: r.status, conclusion: r.conclusion || null, url: r.html_url || null }));
+  // Only the latest run of each check counts, as on GitHub: a run cancelled because a newer run of the same check
+  // replaced it (e.g. a second "guard" run after the label event) must not block approval. Latest = highest id; with
+  // no ids, the first one listed (GitHub lists newest first).
+  const latest = new Map();
+  for (const r of runs || []) {
+    const prev = latest.get(r.name);
+    if (!prev || (Number(r.id) || 0) > (Number(prev.id) || 0)) latest.set(r.name, r);
+  }
+  const list = [...latest.values()].map((r) => ({ name: r.name, status: r.status, conclusion: r.conclusion || null, url: r.html_url || null }));
   let state = list.length ? 'passed' : 'none';
   if (list.some((r) => r.status !== 'completed')) state = 'pending';
   if (list.some((r) => r.status === 'completed' && FAILED.has(r.conclusion))) state = 'failed';
