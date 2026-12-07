@@ -64,7 +64,9 @@ test('pure: validation, forbidden hints, progress states, the decision order', (
   assert.equal(progressState({ status: 'fixing' }), 'building');
   assert.equal(progressState({ status: 'awaiting_approval' }), 'awaiting_approval');
   assert.equal(progressState({ status: 'merged' }), 'publishing');
-  assert.equal(progressState({ status: 'verified' }), null, 'live comes from the verified event');
+  assert.equal(progressState({ status: 'verified' }), null, 'an item that never followed progress gets live from the verified event only');
+  assert.equal(progressState({ status: 'verified', progress_state: 'publishing' }), 'live');
+  assert.equal(progressState({ status: 'verified', progress_state: 'publishing', feedback_sync_pending: 'verified' }), null, 'not before the verified event reached the item');
   const base = { item: item(), repo: 'Overyondrdev/overyondr-website-v2', target: { workflow: true }, settings: ON, supports: true };
   assert.equal(decideImplement({ ...base, clarity: parseClarity({ response: JSON.stringify(UNCLEAR) }) }).state, 'questions');
   assert.equal(decideImplement({ ...base, clarity: parseClarity({ response: JSON.stringify(UNCLEAR) }), round: 2, answers: [{ question: 'q', answer: 'a' }] }).state, 'build',
@@ -226,6 +228,22 @@ test('progress sweep: states the feedback item hasn\'t heard yet are sent once; 
   assert.equal((await sweepProgress(env, { nowMs: NOW + 1000 })).synced, 1);
   assert.equal(fb.at(-1).state, 'publishing');
   assert.equal((await sweepProgress(env, { nowMs: NOW + 1000 })).synced, 0, 'once per state');
+});
+
+test('progress sweep: a verified fix still marked publishing gets live, whatever its age (row 70, 7 Dec 2026)', async () => {
+  const old = new Date(NOW - 10 * 86_400_000).toISOString();
+  const add = (fid, status, progress, pending = null) => env.DB.sqlite.prepare(`INSERT INTO autofixes (feedback_id, repo, title, status, created_at, updated_at, kind, progress_state, feedback_sync_pending)
+    VALUES (?, ?, 't', ?, ?, ?, 'implement', ?, ?) RETURNING id`).get(fid, V1, status, old, old, progress, pending).id;
+  const stale = add(86, 'verified', 'publishing');
+  const pending = add(87, 'verified', 'publishing', 'verified');
+  const quiet = add(88, 'verified', null);
+  env.FEEDBACK = { fetch: async (req) => { fb.push(await req.json()); return Response.json({ ok: true, duplicate: true }); } };
+  const before = fb.length;
+  assert.equal((await sweepProgress(env, { nowMs: NOW })).synced, 1);
+  assert.deepEqual(fb.slice(before).map((b) => [b.feedback_id, b.event, b.state]), [[86, 'progress', 'live']]);
+  const st = (id) => env.DB.sqlite.prepare('SELECT progress_state FROM autofixes WHERE id = ?').get(id).progress_state;
+  assert.deepEqual([st(stale), st(pending), st(quiet)], ['live', 'publishing', null]);
+  assert.equal((await sweepProgress(env, { nowMs: NOW })).synced, 0, 'once');
 });
 
 test('parked feedback: owners are reminded once on the "remind me on" date', async () => {

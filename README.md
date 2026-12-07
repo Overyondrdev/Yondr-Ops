@@ -773,8 +773,10 @@ owner clicks Implement (feedback admin) ─► POST /api/autofix/implement (X-Op
 - **Estimate**: about $2 a run (`BUDGET.estimateUsd`; most cost less) and this month's spend, shown on Implement.
 - **Progress back to the feedback item** (`syncProgress`, over the `FEEDBACK` binding, event `progress`, once per state):
   `queued` → `building` (issue open, PR being made) → `awaiting_approval` → `publishing` (approved, merged, deploying) →
-  live (the existing `verified` event: Done). `failed` (the item becomes Planned: a person takes it), `cancelled`,
-  `with_team`. Sent for every fix linked to a feedback item; the 5-minute auto-fix run sends whatever was missed.
+  live (the existing `verified` event: Done; once it has reached the item, progress `live` confirms it and
+  `progress_state` becomes `live`, so Ops and the item agree). `failed` (the item becomes Planned: a person takes it),
+  `cancelled`, `with_team`. Sent for every fix linked to a feedback item; the 5-minute auto-fix run sends whatever was
+  missed, and `live` for any verified fix still marked at an earlier step (whatever its age).
 - **Approval stays**: the alert `autofix_awaiting_approval` now carries the change summary (files, +/− lines, the
   pull request's Files tab) and says when it is an owner's request; Approve and publish / Reject as before, owners only.
   Preview URLs stay off (`preview_urls: false`), so the Files tab is the preview of the change.
