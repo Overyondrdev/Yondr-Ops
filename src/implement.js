@@ -337,9 +337,15 @@ export async function supportsImplement(env, repo, { nowMs = Date.now() } = {}) 
 }
 
 // ---------------------------------------------------------------------------------------------- progress → feedback
-/** The state the feedback item shows for a fix in this status (null = nothing to show; outcome events do the rest). Pure. */
+/**
+ * The state the feedback item shows for a fix in this status (null = nothing to show; outcome events do the rest). Pure.
+ * Verified → "live", but only for an item that was following the fix's progress (progress_state set) and only once the
+ * "verified" event reached it (no feedback_sync_pending): it confirms Live, so Ops and the item agree (7 Dec 2026: a
+ * verified fix stayed "publishing" in both).
+ */
 export function progressState(entry) {
   const s = entry && entry.status;
+  if (s === 'verified') return entry.progress_state && !entry.feedback_sync_pending ? 'live' : null;
   if (s === 'queued') return 'queued';
   if (s === 'fixing' || s === 'pr_open') return 'building';
   if (s === 'awaiting_approval') return 'awaiting_approval';
@@ -379,12 +385,16 @@ export async function syncProgress(env, entry) {
   }
 }
 
-/** The 5-minute run: progress the feedback tool hasn't heard yet (recent fixes only). */
+/**
+ * The 5-minute run: progress the feedback tool hasn't heard yet (recent fixes only), and verified fixes whose item still
+ * shows an earlier step (any age: this heals fixes verified before "live" was sent).
+ */
 export async function sweepProgress(env, { nowMs = Date.now(), limit = 5 } = {}) {
   if (!env.FEEDBACK || !env.OPS_INGEST_TOKEN) return { synced: 0 };
   const since = new Date(nowMs - 3 * 86_400_000).toISOString();
-  const { results } = await env.DB.prepare(`SELECT * FROM autofixes WHERE feedback_id IS NOT NULL AND updated_at > ?
-    AND status IN ('queued', 'fixing', 'pr_open', 'awaiting_approval', 'approved', 'merged', 'deployed', 'failed', 'checks_failed', 'cancelled', 'triaged')
+  const { results } = await env.DB.prepare(`SELECT * FROM autofixes WHERE feedback_id IS NOT NULL AND ((updated_at > ?
+    AND status IN ('queued', 'fixing', 'pr_open', 'awaiting_approval', 'approved', 'merged', 'deployed', 'failed', 'checks_failed', 'cancelled', 'triaged'))
+    OR (status = 'verified' AND progress_state IS NOT NULL AND progress_state != 'live' AND feedback_sync_pending IS NULL))
     ORDER BY updated_at DESC LIMIT 40`).bind(since).all();
   let synced = 0;
   for (const e of results) {
