@@ -776,7 +776,10 @@ owner clicks Implement (feedback admin) ─► POST /api/autofix/implement (X-Op
   live (the existing `verified` event: Done; once it has reached the item, progress `live` confirms it and
   `progress_state` becomes `live`, so Ops and the item agree). `failed` (the item becomes Planned: a person takes it),
   `cancelled`, `with_team`. Sent for every fix linked to a feedback item; the 5-minute auto-fix run sends whatever was
-  missed, and `live` for any verified fix still marked at an earlier step (whatever its age).
+  missed, and `live` for any verified fix still marked at an earlier step (whatever its age). A reverted fix ends at
+  `reverted` and an owner-rejected one at `rejected`, once the `reverted` / `rejected` event has reached the item: these
+  set Ops' own `progress_state` only (the feedback tool's outcome events already set the item's state, and it doesn't
+  take them as progress). The same run heals older rows of these kinds too, at most 5 a run.
 - **Approval stays**: the alert `autofix_awaiting_approval` now carries the change summary (files, +/− lines, the
   pull request's Files tab) and says when it is an owner's request; Approve and publish / Reject as before, owners only.
   Preview URLs stay off (`preview_urls: false`), so the Files tab is the preview of the change.

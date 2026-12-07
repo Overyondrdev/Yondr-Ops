@@ -207,6 +207,16 @@ test('reject: owners only; closes the pull request, a person takes over, the clo
   assert.ok(!subjects().some((s) => /Auto-fix failed/.test(s)));
 });
 
+test('reject: a fix whose item followed its progress ends at progress "rejected" once the item has heard (Ops only)', async (t) => {
+  const id = fix({ status: 'awaiting_approval', progress_state: 'awaiting_approval' });
+  github(t);
+  const sent = [];
+  env.FEEDBACK = { fetch: async (req) => { sent.push(await req.json()); return Response.json({ ok: true, status: 'reviewing', comment: 'public' }); } };
+  assert.equal((await call(`/api/autofix/${id}/reject`, { method: 'POST', as: OWNER, body: {} })).status, 200);
+  assert.deepEqual(sent.map((b) => b.event), ['rejected'], 'only the outcome event: the feedback tool takes no "rejected" progress');
+  assert.equal(get(id).progress_state, 'rejected');
+});
+
 test('backstop: an open auto-fix PR with green checks and no auto-merge → awaiting approval, alerted once', async (t) => {
   const id = fix({ status: 'pr_open' });
   github(t);
