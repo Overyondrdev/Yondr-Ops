@@ -192,6 +192,8 @@ export async function revertAutofix(env, id, actor) {
     await db.prepare('INSERT INTO audit (actor, action, detail, created_at) VALUES (?, ?, ?, ?)').bind(actor, 'autofix.revert', JSON.stringify({ id, pr: r.pr_url }), now).run();
     // The feedback item goes back to In review with a comment (src/feedbackloop.js; never throws).
     await syncFeedback(env, updated, 'reverted');
+    // Ops' own progress_state ends at "reverted" once the item has heard (src/implement.js; never throws).
+    await syncProgress(env, await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(id).first());
     return { status: 200, body: { ok: true, ...r, autofix: await getAutofix(db, id) } };
   } catch (e) {
     await db.prepare("UPDATE autofixes SET revert_pr_url = NULL, updated_at = ? WHERE id = ? AND revert_pr_url = 'pending'").bind(new Date().toISOString(), id).run();

@@ -223,6 +223,8 @@ export async function rejectAutofix(env, id, actor, { reason } = {}) {
   await audit(db, actor, 'autofix.reject', { id, pr: entry.pr_url, closed });
   // The feedback item goes back to In review with a comment (src/feedbackloop.js; never throws).
   await syncFeedback(env, updated, 'rejected');
+  // Ops' own progress_state ends at "rejected" once the item has heard (src/implement.js; never throws).
+  await syncProgress(env, await db.prepare('SELECT * FROM autofixes WHERE id = ?').bind(id).first());
   return { status: 200, body: { ok: true, closed } };
 }
 
