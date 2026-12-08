@@ -1,8 +1,10 @@
-// Cloudflare API checks: Workers Builds outcome, the Access Bypass app, account inventory and daily usage.
+// Cloudflare API checks: Workers Builds outcome, the Access Bypass app, account inventory and usage against the plan.
 // Uses the CF_API_TOKEN secret (a READ-ONLY user API token; permissions in README "Secrets"). Without it every
 // Cloudflare check reports "couldn't check" (ok: null) and nothing alerts.
 // The evaluate* functions are pure (tested); the rest only fetches.
+import { cached } from './cfcache.js';
 import { ACCESS_BYPASS_APP, ACCOUNT_ID, BUILDS, EXPECTED_INVENTORY, GATED_HOSTS, USAGE } from './checks.js';
+import { getSettings } from './settings.js';
 
 const API = 'https://api.cloudflare.com/client/v4';
 
@@ -127,17 +129,75 @@ export function evaluateInventory(kind, actual, expected) {
     title: `${KIND_LABEL[kind]} changed`, detail: parts.join(' ') };
 }
 
-export function evaluateUsage(metric, value, cfg = USAGE) {
-  const { label, limit } = cfg.limits[metric];
+/** Workers plan from the account's `default_usage_model`. Pure. Only standard/unbound mean Workers Paid. */
+export function planFromModel(model) {
+  return model === 'standard' || model === 'unbound' ? 'paid' : 'free';
+}
+
+const PLAN_NAME = { free: 'Workers Free', paid: 'Workers Paid' };
+/** "Workers Paid (detected)" etc. Pure. */
+export function planLine(p) {
+  const how = p.source === 'setting' ? 'owner setting' : p.source === 'detected' ? 'detected' : p.source === 'last known' ? 'last known, lookup failed' : 'default, plan unknown';
+  return `${PLAN_NAME[p.plan] || p.plan} (${how})`;
+}
+
+const fmtNum = (n) => n.toLocaleString('en-US');
+const fmtGB = (n) => `${(n / 1e9).toLocaleString('en-US', { maximumFractionDigits: 2 })} GB`;
+
+/**
+ * One usage metric against the plan. Pure. plan: { plan: 'free' | 'paid', source } (default: Free, as before plans).
+ * Free: the daily limits (outage warnings). Paid: the included amounts (cost warnings; nothing fails).
+ */
+export function evaluateUsage(metric, value, cfg = USAGE, plan = { plan: 'free', source: 'default' }) {
   const id = `cf:usage:${metric}`;
   const site = 'Cloudflare usage';
+  const planText = ` Plan: ${planLine(plan)}.`;
+  if (plan.plan === 'paid') {
+    const { label, limit, period, unit } = cfg.paid[metric];
+    const pct = limit ? value / limit : 0;
+    const p = Math.round(pct * 100);
+    const fmt = unit === 'bytes' ? fmtGB : fmtNum;
+    const when = period === 'month' ? 'included this month so far (UTC calendar month)' : period === 'day' ? 'included free today (UTC)' : 'included';
+    const shown = `${p} % (${fmt(value)} of ${fmt(limit)} ${when})`;
+    const of = period === 'month' ? 'the monthly included amount' : period === 'day' ? 'the daily included amount' : 'the included amount';
+    const title = `${label} at ${p} % of ${of}`;
+    if (pct >= cfg.highAt) {
+      const what = pct >= 1 ? 'Over the included amount: billed per use.' : 'Close to the included amount: past it, usage is billed per use.';
+      return { id, site, ok: false, event: 'usage_limit', severity: 'high', title,
+        detail: `${label}: ${shown}. ${what} Nothing stops working on Workers Paid.${planText}` };
+    }
+    if (pct >= cfg.warnAt) return { id, site, ok: false, event: 'usage_limit', severity: 'warning', title,
+      detail: `${label}: ${shown}. Past the included amount, usage is billed per use; nothing stops working.${planText}` };
+    return { id, site, ok: true, detail: `${label}: ${shown}.${planText}` };
+  }
+  const { label, limit } = cfg.limits[metric];
   const pct = limit ? value / limit : 0;
   const shown = `${Math.round(pct * 100)} % (${value.toLocaleString('en-US')} of ${limit.toLocaleString('en-US')} today, UTC)`;
   if (pct >= cfg.highAt) return { id, site, ok: false, event: 'usage_limit', severity: 'high', title: `${label} at ${Math.round(pct * 100)} % of the free daily limit`,
-    detail: `${label}: ${shown}. Past 100 % requests start failing until midnight UTC.` };
+    detail: `${label}: ${shown}. Past 100 % requests start failing until midnight UTC.${planText}` };
   if (pct >= cfg.warnAt) return { id, site, ok: false, event: 'usage_limit', severity: 'warning', title: `${label} at ${Math.round(pct * 100)} % of the free daily limit`,
-    detail: `${label}: ${shown}.` };
-  return { id, site, ok: true, detail: `${label}: ${shown}.` };
+    detail: `${label}: ${shown}.${planText}` };
+  return { id, site, ok: true, detail: `${label}: ${shown}.${planText}` };
+}
+
+/**
+ * The plan the usage checks use: the owner's `cloudflare_plan` setting, else detected from the account's Workers
+ * settings (cached USAGE.planCacheMinutes in cf_cache). A failed lookup uses the last known answer, else Free.
+ * → { plan: 'free' | 'paid', source: 'setting' | 'detected' | 'last known' | 'default', model?, error?, fetched_at? }
+ */
+export async function usagePlan(env, { nowMs = Date.now(), setting } = {}) {
+  if (setting === undefined) setting = await getSettings(env.DB).then((s) => s.cloudflare_plan).catch(() => 'auto');
+  if (setting === 'free' || setting === 'paid') return { plan: setting, source: 'setting' };
+  if (!env.CF_API_TOKEN) return { plan: 'free', source: 'default', error: 'CF_API_TOKEN is not set.' };
+  try {
+    const c = await cached(env.DB, 'workers:account-settings',
+      async () => (await cf(env, `/accounts/${ACCOUNT_ID}/workers/account-settings`)).result || {},
+      { maxAgeMs: USAGE.planCacheMinutes * 60_000, nowMs });
+    const model = (c.value && c.value.default_usage_model) || null;
+    return { plan: planFromModel(model), source: c.stale ? 'last known' : 'detected', model, fetched_at: c.fetched_at, ...(c.stale ? { error: c.error } : {}) };
+  } catch (e) {
+    return { plan: 'free', source: 'default', error: String((e && e.message) || e) };
+  }
 }
 
 // --------------------------------------------------------------------------------------------- fetching checks
@@ -177,27 +237,35 @@ export async function inventoryChecks(env) {
   }));
 }
 
-/** Today's usage (UTC day so far). Each metric is read separately: one unavailable dataset doesn't hide the rest. */
-export async function usageChecks(env, nowMs = Date.now()) {
+/**
+ * Usage against the plan (usagePlan): Free = today (UTC day so far); Paid = this UTC calendar month so far, D1 storage
+ * now, Workers AI today. Each metric is read separately: one unavailable dataset doesn't hide the rest.
+ */
+export async function usageChecks(env, nowMs = Date.now(), { plan } = {}) {
+  if (!env.CF_API_TOKEN) return Object.keys(USAGE.limits).map((m) => skipped(`cf:usage:${m}`, 'Cloudflare usage', 'CF_API_TOKEN is not set.'));
+  plan = plan || await usagePlan(env, { nowMs });
   const day = new Date(nowMs).toISOString().slice(0, 10);
-  const vars = { a: ACCOUNT_ID, s: `${day}T00:00:00Z`, e: new Date(nowMs).toISOString(), d: day };
+  const from = plan.plan === 'paid' ? `${day.slice(0, 7)}-01` : day;
+  const range = { a: ACCOUNT_ID, s: `${from}T00:00:00Z`, e: new Date(nowMs).toISOString(), d: from, d2: day };
+  const today = { a: ACCOUNT_ID, s: `${day}T00:00:00Z`, e: new Date(nowMs).toISOString() };
   const sum = (rows, f) => (rows || []).reduce((n, r) => n + Number((r.sum || {})[f] || 0), 0);
   const acct = (d) => d.viewer.accounts[0] || {};
   const metrics = {
     workers_requests: async () => sum(acct(await graphql(env, `query($a:string!,$s:Time!,$e:Time!){viewer{accounts(filter:{accountTag:$a}){
-      workersInvocationsAdaptive(limit:10000,filter:{datetime_geq:$s,datetime_leq:$e}){sum{requests}}}}}`, vars)).workersInvocationsAdaptive, 'requests'),
-    d1_rows_read: async () => sum(acct(await graphql(env, `query($a:string!,$d:Date!){viewer{accounts(filter:{accountTag:$a}){
-      d1AnalyticsAdaptiveGroups(limit:10000,filter:{date_geq:$d,date_leq:$d}){sum{rowsRead}}}}}`, vars)).d1AnalyticsAdaptiveGroups, 'rowsRead'),
-    d1_rows_written: async () => sum(acct(await graphql(env, `query($a:string!,$d:Date!){viewer{accounts(filter:{accountTag:$a}){
-      d1AnalyticsAdaptiveGroups(limit:10000,filter:{date_geq:$d,date_leq:$d}){sum{rowsWritten}}}}}`, vars)).d1AnalyticsAdaptiveGroups, 'rowsWritten'),
+      workersInvocationsAdaptive(limit:10000,filter:{datetime_geq:$s,datetime_leq:$e}){sum{requests}}}}}`, range)).workersInvocationsAdaptive, 'requests'),
+    d1_rows_read: async () => sum(acct(await graphql(env, `query($a:string!,$d:Date!,$d2:Date!){viewer{accounts(filter:{accountTag:$a}){
+      d1AnalyticsAdaptiveGroups(limit:10000,filter:{date_geq:$d,date_leq:$d2}){sum{rowsRead}}}}}`, range)).d1AnalyticsAdaptiveGroups, 'rowsRead'),
+    d1_rows_written: async () => sum(acct(await graphql(env, `query($a:string!,$d:Date!,$d2:Date!){viewer{accounts(filter:{accountTag:$a}){
+      d1AnalyticsAdaptiveGroups(limit:10000,filter:{date_geq:$d,date_leq:$d2}){sum{rowsWritten}}}}}`, range)).d1AnalyticsAdaptiveGroups, 'rowsWritten'),
+    // Paid only: the size of every D1 database in the account now (the included storage is account-wide).
+    ...(plan.plan === 'paid' ? { d1_storage: async () => (await cfList(env, `/accounts/${ACCOUNT_ID}/d1/database`)).reduce((n, d) => n + Number(d.file_size || 0), 0) } : {}),
     // Dataset/field name not confirmed in the docs; if the query fails the check shows "couldn't check" (see README TODO).
     ai_neurons: async () => sum(acct(await graphql(env, `query($a:string!,$s:Time!,$e:Time!){viewer{accounts(filter:{accountTag:$a}){
-      aiInferenceAdaptiveGroups(limit:10000,filter:{datetime_geq:$s,datetime_leq:$e}){sum{totalNeurons}}}}}`, vars)).aiInferenceAdaptiveGroups, 'totalNeurons'),
+      aiInferenceAdaptiveGroups(limit:10000,filter:{datetime_geq:$s,datetime_leq:$e}){sum{totalNeurons}}}}}`, today)).aiInferenceAdaptiveGroups, 'totalNeurons'),
   };
   return Promise.all(Object.entries(metrics).map(async ([m, read]) => {
-    if (!env.CF_API_TOKEN) return skipped(`cf:usage:${m}`, 'Cloudflare usage', 'CF_API_TOKEN is not set.');
-    try { return evaluateUsage(m, await read()); }
-    catch (e) { return skipped(`cf:usage:${m}`, 'Cloudflare usage', `Couldn't read usage: ${e.message}`); }
+    try { return evaluateUsage(m, await read(), USAGE, plan); }
+    catch (e) { return skipped(`cf:usage:${m}`, 'Cloudflare usage', `Couldn't read usage: ${e.message} Plan: ${planLine(plan)}.`); }
   }));
 }
 

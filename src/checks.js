@@ -87,12 +87,26 @@ export const ACCESS = { every: 60 };
 // read-only-by-code DIRECTORY binding. No successful sync for staleHours = warning.
 export const DIRECTORY = { every: 60, staleHours: 13 };
 
-// Daily usage against the Workers FREE plan limits (UTC day). Warning at 70 %, high at 90 %.
-export const USAGE = { every: 60, warnAt: 0.7, highAt: 0.9, limits: {
+// Usage against the account's Workers plan (README "Usage checks"). Warning at 70 %, high at 90 %.
+// The plan: the owner's setting `cloudflare_plan` (auto | free | paid); auto = detected from the account's Workers
+// settings (`default_usage_model`: standard/unbound = Workers Paid), cached planCacheMinutes in cf_cache; if that
+// lookup fails, the last known answer, else Free (the strict limits).
+//   free   daily limits (UTC day): past 100 % requests start failing until midnight UTC.
+//   paid   the amounts included each month (UTC calendar month so far; the billing month starts on the subscription
+//          day, which the API doesn't tell us) and in storage: past 100 % usage is billed per use, nothing fails.
+//          Workers AI keeps its daily 10,000 free neurons on both plans. Source: developers.cloudflare.com
+//          workers/platform/pricing and d1/platform/pricing (checked 8 Dec 2026).
+export const USAGE = { every: 60, warnAt: 0.7, highAt: 0.9, planCacheMinutes: 60, limits: {
   workers_requests: { label: 'Workers requests', limit: 100_000 },
   d1_rows_read: { label: 'D1 rows read', limit: 5_000_000 },
   d1_rows_written: { label: 'D1 rows written', limit: 100_000 },
   ai_neurons: { label: 'Workers AI neurons', limit: 10_000 },
+}, paid: {
+  workers_requests: { label: 'Workers requests', limit: 10_000_000, period: 'month' },
+  d1_rows_read: { label: 'D1 rows read', limit: 25_000_000_000, period: 'month' },
+  d1_rows_written: { label: 'D1 rows written', limit: 50_000_000, period: 'month' },
+  d1_storage: { label: 'D1 storage', limit: 5_000_000_000, period: 'stored', unit: 'bytes' },
+  ai_neurons: { label: 'Workers AI neurons', limit: 10_000, period: 'day' },
 } };
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -168,12 +168,26 @@ export async function errorChecks(env, nowMs = Date.now(), { fetchFn = fetchErro
   } catch (e) { obsError = e.message; }
   if (!buckets && !s5) return WORKERS.map((w) => skip(w, `Couldn't read Workers analytics (${analyticsError}) or Workers Observability (${obsError}).`));
 
-  const stmts = (buckets || []).map((b) => db.prepare(`INSERT INTO worker_error_stats (worker, bucket, requests, errors) VALUES (?, ?, ?, ?)
-    ON CONFLICT(worker, bucket) DO UPDATE SET requests = excluded.requests, errors = excluded.errors`).bind(b.worker, b.bucket, b.requests, b.errors));
+  // Write only buckets that changed (D1 bills every row written; each run re-reads the last hour, mostly unchanged).
+  // Skipping an identical upsert leaves exactly the same stored data.
   const per5 = new Map();
   for (const [worker, v] of Object.entries(s5 || {})) for (const e of v.events) { const k = `${worker}|${bucketOf(e.ts)}`; per5.set(k, (per5.get(k) || 0) + 1); }
+  const keys = [...(buckets || []).map((b) => b.bucket), ...[...per5.keys()].map((k) => k.split('|')[1])];
+  const stored = new Map();
+  if (keys.length) {
+    const from = keys.reduce((m, b) => (b < m ? b : m));
+    const { results } = await db.prepare('SELECT worker, bucket, requests, errors, server_errors FROM worker_error_stats WHERE bucket >= ?').bind(from).all();
+    for (const r of results) stored.set(`${r.worker}|${r.bucket}`, r);
+  }
+  const stmts = (buckets || []).filter((b) => {
+    const was = stored.get(`${b.worker}|${b.bucket}`);
+    return !was || Number(was.requests) !== b.requests || Number(was.errors) !== b.errors;
+  }).map((b) => db.prepare(`INSERT INTO worker_error_stats (worker, bucket, requests, errors) VALUES (?, ?, ?, ?)
+    ON CONFLICT(worker, bucket) DO UPDATE SET requests = excluded.requests, errors = excluded.errors`).bind(b.worker, b.bucket, b.requests, b.errors));
   for (const [k, n] of per5) {
     const [worker, bucket] = k.split('|');
+    const was = stored.get(k);
+    if (was && Number(was.server_errors || 0) >= n) continue;
     // MAX: the oldest bucket is only partly inside this run's window, so never lower a count already stored.
     stmts.push(db.prepare(`INSERT INTO worker_error_stats (worker, bucket, requests, errors, server_errors) VALUES (?, ?, 0, 0, ?)
       ON CONFLICT(worker, bucket) DO UPDATE SET server_errors = MAX(COALESCE(worker_error_stats.server_errors, 0), excluded.server_errors)`).bind(worker, bucket, n));

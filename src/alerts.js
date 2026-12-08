@@ -15,7 +15,7 @@ export const EVENTS = {
   site_exposed: { label: 'Site exposed', severity: 'critical', ownerForced: true, help: 'A private site showed its content to someone who is not signed in.' },
   deploy_failed: { label: 'Deploy failed', severity: 'high', help: 'The latest Workers Builds deploy of a site failed, so the latest change is not live.' },
   config_drift: { label: 'Configuration changed', severity: 'warning', help: 'Something in Cloudflare is not as expected: a new or missing Worker/database/bucket, a host missing from the sign-in Bypass app, overyondr.com changed.' },
-  usage_limit: { label: 'Usage near the free limit', severity: 'warning', help: 'Daily usage of Workers, D1 or Workers AI passed 70 % (warning) or 90 % (high) of the free plan.' },
+  usage_limit: { label: 'Usage near the plan limit', severity: 'warning', help: 'Usage of Workers, D1 or Workers AI passed 70 % (warning) or 90 % (high) of the plan: the daily limits on Workers Free (past them requests fail), the monthly included amounts on Workers Paid (past them usage is billed per use).' },
   backup_failed: { label: 'Backup failed', severity: 'high', help: 'A nightly database backup did not complete.' },
   offsite_backup_failed: { label: 'Offsite backup copy failed', severity: 'high', ownerForced: true, help: 'The weekly encrypted copy of the backups to the second Cloudflare account did not complete.' },
   backup_ok_weekly_digest: { label: 'Weekly digest (backups and ideas)', severity: 'info', ownerForced: true, ownerQuiet: true, help: 'Every Monday: which backups ran last week, and the ideas roll-up (themes per portal). Owners always get it (their quiet hours apply).' },

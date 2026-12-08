@@ -70,6 +70,25 @@ test('server errors: stored per 5 minutes next to the analytics numbers; the Err
   assert.equal((await errorTotals(env.DB, new Date(T - 60 * MIN).toISOString())).get(ASSETS).errors, 2);
 });
 
+test('server errors: unchanged 5-minute buckets are not written again (D1 rows written)', async () => {
+  const T = Date.parse('2026-12-04T10:00:00Z');
+  const buckets = [0, 5, 10].map((m) => ({ worker: ASSETS, bucket: new Date(T - (m + 5) * MIN).toISOString(), requests: 10 + m, errors: 0 }));
+  const opts = (list) => ({ fetchFn: async () => list, fetch5xx: fixed5xx([[ASSETS, T - MIN]]) });
+  const writes = [];
+  const batch = env.DB.batch.bind(env.DB);
+  env.DB.batch = (stmts) => { writes.push(stmts.length); return batch(stmts); };
+  await errorChecks(env, T, opts(buckets));
+  assert.equal(writes.reduce((a, b) => a + b, 0), 4, 'first run: three buckets and one server-error count');
+  writes.length = 0;
+  env.DB.prepare("DELETE FROM cf_cache").run();
+  await errorChecks(env, T, opts(buckets));
+  assert.equal(writes.reduce((a, b) => a + b, 0), 0, 'same numbers: nothing written');
+  await errorChecks(env, T, opts([...buckets.slice(1), { ...buckets[0], requests: 99 }]));
+  assert.equal(writes.reduce((a, b) => a + b, 0), 1, 'only the changed bucket');
+  assert.equal(rows('SELECT requests FROM worker_error_stats WHERE bucket = ?', buckets[0].bucket)[0].requests, 99);
+  assert.equal(rows('SELECT SUM(server_errors) AS s FROM worker_error_stats')[0].s, 1);
+});
+
 test('server errors: Observability alone is enough; both sources down = not checked; permission errors are shown', async () => {
   const T = Date.parse('2026-12-04T10:00:00Z');
   const r = await errorChecks(env, T, { fetchFn: async () => { throw new Error('GraphQL: not authorized'); }, fetch5xx: fixed5xx([[ASSETS, T - MIN], [ASSETS, T - 2 * MIN]]) });

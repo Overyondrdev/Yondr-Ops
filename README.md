@@ -5,7 +5,8 @@ Monitoring, alerts, backups and the auto-fix log for Yondr's `overyondrdev.com` 
 
 - **Watches** every site every 5 minutes as a signed-out visitor (is it up? does it still ask for the Yondr sign-in?),
   checks that `overyondr.com` is still Squarespace, and reads Cloudflare: failed deploys, the Access Bypass app,
-  Workers/D1/KV/R2 that appeared or disappeared, and daily usage against the free-plan limits.
+  Workers/D1/KV/R2 that appeared or disappeared, and usage against the account's Workers plan (Free: daily limits;
+  Paid: the monthly included amounts).
 - **Alerts** the right people by email and Slack, only when something changes (plus an hourly reminder while a critical
   problem lasts), with a plain explanation and a link to the dashboard. Admins add people and choose what each gets.
 - **Backs up** every D1 database to R2 every night (03:17 UTC), with retention rules and a restore procedure.
@@ -141,7 +142,26 @@ With the `CF_API_TOKEN` secret (without it these show "not checked" and never al
 | Latest Workers Builds deploy of `main` for `overyondr-website-v1`, `overyondr-website-v2`, `overyondr-website-v3`, `yondr-ad-portal`, `yondr-christmas-cards` (PR preview builds ignored) | 5 min | failed = **deploy failed** (high) |
 | Access app **"Yondr sites (Google sign-in)"** lists every gated host (incl. `ops.`) and has a Bypass policy; **no** Access app on overyondrdev.com (the `*.overyondrdev.com` catch-all included) has a non-Bypass policy (owner: no Access seats, ever) | hourly | missing host = configuration changed (warning); a seat-costing policy = configuration changed (**high**) |
 | Workers, D1, KV, R2 vs `EXPECTED_INVENTORY` (= OPERATIONS.md §1) | hourly | new or missing = configuration changed (warning) |
-| Today's usage (UTC): Workers requests (100k), D1 rows read (5M) / written (100k), Workers AI neurons (10k) | hourly | ≥ 70 % warning, ≥ 90 % high |
+| Usage against the plan (below, "Usage checks"). **Workers Free**: today's usage (UTC): Workers requests (100k), D1 rows read (5M) / written (100k), Workers AI neurons (10k). **Workers Paid**: this month's (UTC calendar month so far): Workers requests (10M), D1 rows read (25B) / written (50M); D1 storage now (5 GB); Workers AI neurons today (10k free) | hourly | ≥ 70 % warning, ≥ 90 % high |
+
+### Usage checks
+
+`cf:usage:*` (`USAGE` in `src/checks.js`, `src/cloudflare.js`) compare usage with the account's **Workers plan**:
+
+- **Which plan**: the owner setting **Cloudflare Workers plan** (`cloudflare_plan`: `auto` (default) | `free` | `paid`).
+  `auto` reads `GET /accounts/{id}/workers/account-settings` (`default_usage_model`; `standard` or `unbound` = Workers
+  Paid, anything else = Free), cached an hour in `cf_cache` (key `workers:account-settings`). If the lookup fails, the
+  last known answer is used; with none, Free (the strict limits). Every check's detail and the Overview (**Access**
+  card, "Cloudflare plan") say which plan was used and how (detected, owner setting, last known, default).
+- **Workers Free**: the daily limits (UTC day). Past 100 % requests fail until midnight UTC, so these are outage
+  warnings.
+- **Workers Paid**: the amounts included each month (Cloudflare's published pricing, checked 8 Dec 2026): Workers
+  requests 10 million, D1 rows read 25 billion and written 50 million (UTC calendar month so far; Cloudflare's billing
+  month starts on the subscription day, which the API doesn't give us), D1 storage 5 GB (all databases now,
+  `cf:usage:d1_storage`), Workers AI 10,000 neurons a day. These are **cost** warnings: past 100 % usage is billed per
+  use and nothing stops working.
+
+Alert `usage_limit`: warning at 70 %, high at 90 %.
 
 ### Deep health checks
 
@@ -177,7 +197,7 @@ pairs are listed in the Keys calendar (names only).
 | `site_exposed` | critical | A private site shows content to a signed-out visitor | **Owners always** (can't be switched off) + new people |
 | `deploy_failed` | high | Latest production deploy failed | new people |
 | `config_drift` | warning | Access Bypass app incomplete, inventory changed, overyondr.com changed, host behind Access | opt-in |
-| `usage_limit` | warning / high | Daily usage ≥ 70 % / 90 % of the free plan | opt-in |
+| `usage_limit` | warning / high | Usage ≥ 70 % / 90 % of the plan: Free daily limits (outage), Paid monthly included amounts (cost; "Usage checks") | opt-in |
 | `backup_failed` | high | A nightly backup failed | new people |
 | `offsite_backup_failed` | high | The weekly encrypted offsite copy (Sundays) failed for one or more databases, or its retention failed | **Owners always** (can't be switched off) |
 | `backup_ok_weekly_digest` | info | Mondays: the **weekly digest**: last week's backups, the last restore drill, the **offsite copy** line and the **ideas roll-up** (themes per portal with the suggested change and effort; title gets "· N new ideas") | **Owners always** (can't be switched off; their quiet hours hold it back) + opt-in |
@@ -387,7 +407,7 @@ API: `GET /api/ideas` (admins) → `{ rollups: [{ …, projects, themes }] }` (l
   Cached in `cf_cache` (key `observability:5xx`, just under one run) so the dashboard never asks twice.
 
 Both are stored in `worker_error_stats` (`errors` and `server_errors` per 5 minutes, 8 days; totals use the larger
-per bucket) and the last 15 minutes become `errors:<worker>` (alert `error_rate`; `ERRORS` in `src/checks.js`):
+per bucket; each run re-reads the last hour but writes only buckets whose numbers changed, to keep D1 rows written down) and the last 15 minutes become `errors:<worker>` (alert `error_rate`; `ERRORS` in `src/checks.js`):
 
 - **≥ 2 server errors in 15 minutes**, whatever the traffic (quiet sites: 2 errors in 5 requests is people seeing errors);
 - **a new server error in each of two runs in a row** (Ops remembers the newest error it has seen per Worker:
