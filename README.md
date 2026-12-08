@@ -97,7 +97,7 @@ Every 5 minutes (cron `*/5 * * * *`), as a signed-out visitor, without following
 
 | Check | Fine when | Otherwise |
 | --- | --- | --- |
-| `overyondrdev.com`, `www.`, `v1.`, `v2.`, `ads.`, `assets.`, `requests.`, `staging-requests.`, `staging-ads.`, `staging-assets.` and `staging-feedback./admin` (the Marketing Requests, Ad library, Asset Library and Feedback tool staging twins), `feedback./admin`, `ops.` (this dashboard, `gate:ops`) | 302 to `https://auth.overyondrdev.com/login?…` | 200 = **site exposed** (critical); 5xx/timeout = **site down** (critical, after one retry); Access login = warning (costs seats); anything else = site down (high) |
+| `overyondrdev.com`, `www.`, `v1.`, `v2.`, `v3.`, `ads.`, `assets.`, `requests.`, `staging-requests.`, `staging-ads.`, `staging-assets.` and `staging-feedback./admin` (the Marketing Requests, Ad library, Asset Library and Feedback tool staging twins), `feedback./admin`, `ops.` (this dashboard, `gate:ops`) | 302 to `https://auth.overyondrdev.com/login?…` | 200 = **site exposed** (critical); 5xx/timeout = **site down** (critical, after one retry); Access login = warning (costs seats); anything else = site down (high) |
 | `cards.`, `staging-cards.` (the Christmas cards staging twin) | redirect to its own `/auth` | same |
 | `auth.overyondrdev.com/login` | 200 | site down |
 | `feedback./widget.js` | 200 | site down |
@@ -138,7 +138,7 @@ With the `CF_API_TOKEN` secret (without it these show "not checked" and never al
 
 | Check | How often | Alert |
 | --- | --- | --- |
-| Latest Workers Builds deploy of `main` for `overyondr-website-v1`, `overyondr-website-v2`, `yondr-ad-portal`, `yondr-christmas-cards` (PR preview builds ignored) | 5 min | failed = **deploy failed** (high) |
+| Latest Workers Builds deploy of `main` for `overyondr-website-v1`, `overyondr-website-v2`, `overyondr-website-v3`, `yondr-ad-portal`, `yondr-christmas-cards` (PR preview builds ignored) | 5 min | failed = **deploy failed** (high) |
 | Access app **"Yondr sites (Google sign-in)"** lists every gated host (incl. `ops.`) and has a Bypass policy; **no** Access app on overyondrdev.com (the `*.overyondrdev.com` catch-all included) has a non-Bypass policy (owner: no Access seats, ever) | hourly | missing host = configuration changed (warning); a seat-costing policy = configuration changed (**high**) |
 | Workers, D1, KV, R2 vs `EXPECTED_INVENTORY` (= OPERATIONS.md §1) | hourly | new or missing = configuration changed (warning) |
 | Today's usage (UTC): Workers requests (100k), D1 rows read (5M) / written (100k), Workers AI neurons (10k) | hourly | ≥ 70 % warning, ≥ 90 % high |

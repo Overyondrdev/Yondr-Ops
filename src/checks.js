@@ -19,6 +19,7 @@ export const GATE = [
   { id: 'gate:www', site: 'Portal (www)', url: 'https://www.overyondrdev.com/', expect: 'login' },
   { id: 'gate:v1', site: 'Website V1', url: 'https://v1.overyondrdev.com/', expect: 'login' },
   { id: 'gate:v2', site: 'Website V2', url: 'https://v2.overyondrdev.com/', expect: 'login' },
+  { id: 'gate:v3', site: 'Website V3', url: 'https://v3.overyondrdev.com/', expect: 'login' },
   { id: 'gate:ads', site: 'Ad library', url: 'https://ads.overyondrdev.com/', expect: 'login' },
   { id: 'gate:assets', site: 'Asset Library', url: 'https://assets.overyondrdev.com/', expect: 'login' },
   { id: 'gate:requests', site: 'Marketing requests', url: 'https://requests.overyondrdev.com/', expect: 'login' },
@@ -63,13 +64,14 @@ export const PUBLIC_SITE = {
 export const BUILDS = { every: 5, workers: [
   { worker: 'overyondr-website-v1', branch: 'main' },
   { worker: 'overyondr-website-v2', branch: 'main' },
+  { worker: 'overyondr-website-v3', branch: 'main' },
   { worker: 'yondr-ad-portal', branch: 'main' },
   { worker: 'yondr-christmas-cards', branch: 'main' },
 ] };
 
 // What should exist in the account (docs/OPERATIONS.md section 1). New or missing = warning.
 export const EXPECTED_INVENTORY = { every: 60,
-  workers: ['overyondr-website-v1', 'overyondr-website-v2', 'yondr-feedback', 'yondr-auth', 'yondr-ad-portal', 'yondr-asset-library', 'yondr-christmas-cards',
+  workers: ['overyondr-website-v1', 'overyondr-website-v2', 'overyondr-website-v3', 'yondr-feedback', 'yondr-auth', 'yondr-ad-portal', 'yondr-asset-library', 'yondr-christmas-cards',
     'yondr-marketing-requests', 'yondr-marketing-requests-staging', 'yondr-christmas-cards-staging', 'yondr-ad-portal-staging', 'yondr-asset-library-staging', 'yondr-feedback-staging', 'yondr-ops'],
   d1: ['yondr-feedback', 'yondr-ad-portal-db', 'yondr-asset-library', 'yondr-marketing-requests-db', 'yondr-christmas-cards', 'yondr-ops',
     'yondr-ops-restore-drill', 'yondr-marketing-requests-staging', 'yondr-christmas-cards-staging', 'yondr-ad-portal-db-staging', 'yondr-asset-library-staging', 'yondr-feedback-staging'],
@@ -202,6 +204,8 @@ export function staticChecks() {
 export const WORKERS = [
   { worker: 'overyondr-website-v1', label: 'Website (portal, V1)', gates: ['gate:portal', 'gate:www', 'gate:v1'] },
   { worker: 'overyondr-website-v2', label: 'Website V2', gates: ['gate:v2'] },
+  // V3: a design concept (Website Review; no auto-fix builder, so no PROJECT_REPOS entry: its feedback goes to a person).
+  { worker: 'overyondr-website-v3', label: 'Website V3', gates: ['gate:v3'] },
   { worker: 'yondr-feedback', label: 'Feedback tool', gates: ['gate:feedback-admin', 'gate:feedback-widget', 'gate:feedback-api'] },
   { worker: 'yondr-auth', label: 'Sign-in', gates: ['gate:auth', 'gate:auth-directory'] },
   { worker: 'yondr-ad-portal', label: 'Ad library', gates: ['gate:ads'] },
