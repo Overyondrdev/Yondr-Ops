@@ -2,12 +2,13 @@
 //   - setup gaps: secret NAMES of yondr-feedback and yondr-christmas-cards (Cloudflare API, cached 5 minutes);
 //     ops' own secrets are read from its env (presence only)
 //   - the latest deployment per Worker (Cloudflare API, cached; src/deploys.js)
+//   - the Cloudflare Workers plan the usage checks use (setting, or the account's Workers settings, cached an hour)
 //   - feedback numbers (FEEDBACK_DB, read-only)
 // Each part fails on its own: one broken source shows as an error on its card, the rest still loads.
 import { awaitingList } from './approval.js';
 import { cached } from './cfcache.js';
 import { EXPECTED_SECRETS, WORKERS } from './checks.js';
-import { workerSecretNames } from './cloudflare.js';
+import { planLine, usagePlan, workerSecretNames } from './cloudflare.js';
 import { deploymentsCached } from './deploys.js';
 import { directorySummary } from './directory.js';
 import { lastDrills } from './drill.js';
@@ -97,10 +98,11 @@ export async function overview(env, { nowMs = Date.now() } = {}) {
     };
   }));
   const seats = states.get('cf:access-seats');
+  const plan = await part(async () => { const p = await usagePlan(env, { nowMs, setting: settings.cloudflare_plan }); return { ...p, line: planLine(p) }; });
   return {
     sites: siteList, incidents, issues, autofix, backups, alerts, setup, feedback, keys, client_errors: clientErrors, directory, ideas,
     access: { next_review: nextReviewDate(nowMs), seats: seats ? { status: seats.status, title: seats.title } : null },
-    cloudflare_token: !!env.CF_API_TOKEN, generated_at: new Date(nowMs).toISOString(),
+    cloudflare_plan: plan, cloudflare_token: !!env.CF_API_TOKEN, generated_at: new Date(nowMs).toISOString(),
   };
 }
 

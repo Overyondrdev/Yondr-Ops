@@ -144,7 +144,7 @@
       kpi(failing.length, 'Problems now', failing.length > 0), kpi(ok.length + ' / ' + checks.length, 'Checks passing'),
       kpi(d.open_incidents, 'Open incidents'), kpi(d.last_monitor ? ago(d.last_monitor.started_at) : 'never', 'Last check'),
     ]));
-    var groups = [['gate', 'Sites (signed-out visit)'], ['public', 'overyondr.com'], ['errors', 'Server errors (last 15 minutes)'], ['deep', 'Databases answer (deep checks)'], ['deploy', 'Deploys'], ['cloudflare', 'Cloudflare setup'], ['usage', 'Usage today']];
+    var groups = [['gate', 'Sites (signed-out visit)'], ['public', 'overyondr.com'], ['errors', 'Server errors (last 15 minutes)'], ['deep', 'Databases answer (deep checks)'], ['deploy', 'Deploys'], ['cloudflare', 'Cloudflare setup'], ['usage', 'Cloudflare usage']];
     groups.forEach(function (g) {
       var list = checks.filter(function (c) { return c.kind === g[0]; });
       if (!list.length) return;
@@ -721,7 +721,8 @@
       : h('p', { class: 'ok-text', text: 'Nothing expires in the next 30 days.' }), d.keys.no_date ? h('p', { class: 'small muted', text: d.keys.no_date + ' of ' + d.keys.total + ' keys have no expiry date yet.' }) : null];
     var access = [h('dl', { class: 'mini' }, [h('dt', { text: 'Next access review' }), h('dd', { text: d.access.next_review || '—' }),
       h('dt', { text: 'Cloudflare Access seats' }), h('dd', {}, [d.access.seats ? pill(d.access.seats.status === 'ok' ? 'None in use' : d.access.seats.status === 'fail' ? d.access.seats.title : 'Not checked', d.access.seats.status === 'ok' ? 'st-ok' : d.access.seats.status === 'fail' ? 'st-fail' : 'st-skipped') : h('span', { class: 'muted', text: 'not checked yet' })]),
-      h('dt', { text: 'People directory' }), h('dd', {}, [directoryLine(d.directory)])])];
+      h('dt', { text: 'People directory' }), h('dd', {}, [directoryLine(d.directory)]),
+      h('dt', { text: 'Cloudflare plan' }), h('dd', { class: d.cloudflare_plan && (d.cloudflare_plan.error || d.cloudflare_plan.source === 'default') ? 'warn-text' : '', text: !d.cloudflare_plan ? '—' : d.cloudflare_plan.line || d.cloudflare_plan.error })])];
     var ce = d.client_errors.error ? [h('p', { text: d.client_errors.error })] : d.client_errors.length ? [h('ul', { class: 'plain' }, d.client_errors.map(function (c) { return h('li', { text: c.project + ': ' + c.n + ' errors' }); }))] : [h('p', { class: 'ok-text', text: 'None reported in the last 24 hours.' })];
     var alerts = [h('p', {}, [h('b', { class: 'big', text: String(d.alerts.sent_24h || 0) }), ' sent in 24 hours', d.alerts.failed_24h ? h('span', { class: 'warn-text', text: ' · ' + d.alerts.failed_24h + ' failed' }) : null])];
     var il = d.ideas && !d.ideas.error ? d.ideas.latest : null;

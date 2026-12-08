@@ -91,3 +91,115 @@ test('Access: hosts covered by their own Bypass app count; wildcard Allow apps n
   assert.doesNotMatch(r.detail, /b\.example\.com/);
   assert.equal(evaluateAccess(apps, ['a.example.com', 'b.example.com'], 'Main').ok, true);
 });
+
+// ------------------------------------------------------------------------------------------ usage against the plan
+test('plan: standard (and unbound) usage model = Workers Paid; anything else = Free', async () => {
+  const { planFromModel } = await import('../src/cloudflare.js');
+  assert.equal(planFromModel('standard'), 'paid');
+  assert.equal(planFromModel('unbound'), 'paid');
+  assert.equal(planFromModel('bundled'), 'free');
+  assert.equal(planFromModel(undefined), 'free');
+});
+
+test('usage on Free: the daily thresholds and outage wording are unchanged', () => {
+  const free = { plan: 'free', source: 'detected' };
+  assert.equal(evaluateUsage('d1_rows_written', 69_999, undefined, free).ok, true);
+  assert.equal(evaluateUsage('d1_rows_written', 70_000, undefined, free).severity, 'warning');
+  const r = evaluateUsage('d1_rows_written', 195_509, undefined, free);
+  assert.equal(r.severity, 'high');
+  assert.equal(r.title, 'D1 rows written at 196 % of the free daily limit');
+  assert.match(r.detail, /195,509 of 100,000 today, UTC\)\. Past 100 % requests start failing until midnight UTC\./);
+  assert.match(r.detail, /Plan: Workers Free \(detected\)\./);
+});
+
+test('usage on Paid: monthly included amounts, cost wording, never "failing"', () => {
+  const paid = { plan: 'paid', source: 'detected' };
+  const ok = evaluateUsage('d1_rows_written', 195_509, undefined, paid);
+  assert.equal(ok.ok, true);
+  assert.match(ok.detail, /0 % \(195,509 of 50,000,000 included this month so far/);
+  assert.match(ok.detail, /Plan: Workers Paid \(detected\)\./);
+  assert.equal(evaluateUsage('workers_requests', 6_999_999, undefined, paid).ok, true);
+  const warn = evaluateUsage('workers_requests', 7_000_000, undefined, paid);
+  assert.equal(warn.severity, 'warning');
+  assert.equal(warn.title, 'Workers requests at 70 % of the monthly included amount');
+  assert.match(warn.detail, /billed per use; nothing stops working/);
+  const high = evaluateUsage('d1_rows_read', 23_000_000_000, undefined, paid);
+  assert.equal(high.severity, 'high');
+  assert.match(high.detail, /Close to the included amount/);
+  const over = evaluateUsage('d1_rows_written', 60_000_000, undefined, paid);
+  assert.equal(over.severity, 'high');
+  assert.match(over.detail, /Over the included amount: billed per use\./);
+  const storage = evaluateUsage('d1_storage', 4_600_000_000, undefined, paid);
+  assert.equal(storage.severity, 'high');
+  assert.match(storage.detail, /4\.6 GB of 5 GB included/);
+  assert.equal(evaluateUsage('ai_neurons', 9_500, undefined, paid).title, 'Workers AI neurons at 95 % of the daily included amount');
+  for (const r of [ok, warn, high, over, storage]) assert.doesNotMatch(`${r.title} ${r.detail}`, /fail/i);
+});
+
+async function schemaFor(db) {
+  const m = await import('../src/schema.js');
+  m.resetSchemaCache();
+  await m.ensureSchema(db);
+}
+
+/** GraphQL + REST stand-in: account settings answer `model` (or fail when null); usage numbers per dataset. */
+function cfMock(t, { model = 'standard', requests = 80_000, written = 10, storage = 1_000 } = {}) {
+  return mockFetch(t, (url, init) => {
+    if (url.includes('/workers/account-settings')) {
+      return model === null ? Response.json({ success: false, errors: [{ message: 'boom' }] }, { status: 500 })
+        : Response.json({ success: true, result: { default_usage_model: model } });
+    }
+    if (url.includes('/d1/database')) return Response.json({ success: true, result: [{ name: 'a', file_size: storage }], result_info: { total_pages: 1 } });
+    const q = JSON.parse(init.body).query;
+    if (q.includes('aiInferenceAdaptiveGroups')) return Response.json({ data: { viewer: { accounts: [{ aiInferenceAdaptiveGroups: [{ sum: { totalNeurons: 5 } }] }] } } });
+    const node = q.includes('workersInvocationsAdaptive') ? { workersInvocationsAdaptive: [{ sum: { requests } }] }
+      : { d1AnalyticsAdaptiveGroups: [{ sum: { rowsRead: 10, rowsWritten: written } }] };
+    return Response.json({ data: { viewer: { accounts: [node] } } });
+  });
+}
+
+test('usage checks: a standard account is checked monthly against Workers Paid, with storage', async (t) => {
+  const { makeEnv } = await import('./helpers.js');
+  const env = makeEnv({ CF_API_TOKEN: 'x' });
+  await schemaFor(env.DB);
+  const calls = cfMock(t, { written: 195_509 });
+  const r = await usageChecks(env, Date.parse('2026-12-08T12:00:00Z'));
+  const w = r.find((x) => x.id === 'cf:usage:d1_rows_written');
+  assert.equal(w.ok, true);
+  assert.match(w.detail, /Workers Paid \(detected\)/);
+  assert.ok(r.find((x) => x.id === 'cf:usage:d1_storage'));
+  const d1 = calls.find((c) => c.init.body && c.init.body.includes('rowsWritten'));
+  assert.deepEqual([JSON.parse(d1.init.body).variables.d, JSON.parse(d1.init.body).variables.d2], ['2026-12-01', '2026-12-08']);
+});
+
+test('usage checks: the owner setting overrides detection', async (t) => {
+  const { makeEnv } = await import('./helpers.js');
+  const { setSetting } = await import('../src/settings.js');
+  const env = makeEnv({ CF_API_TOKEN: 'x' });
+  await schemaFor(env.DB);
+  await setSetting(env.DB, 'cloudflare_plan', 'free', 'test');
+  const calls = cfMock(t, { written: 195_509 });
+  const r = await usageChecks(env, Date.parse('2026-12-08T12:00:00Z'));
+  const w = r.find((x) => x.id === 'cf:usage:d1_rows_written');
+  assert.equal(w.severity, 'high');
+  assert.match(w.detail, /Workers Free \(owner setting\)/);
+  assert.equal(r.find((x) => x.id === 'cf:usage:d1_storage'), undefined);
+  assert.ok(!calls.some((c) => c.url.includes('account-settings')));
+});
+
+test('usage plan: a failed lookup uses the last known plan, else Free', async (t) => {
+  const { makeEnv } = await import('./helpers.js');
+  const { usagePlan } = await import('../src/cloudflare.js');
+  const env = makeEnv({ CF_API_TOKEN: 'x' });
+  await schemaFor(env.DB);
+  const t0 = Date.parse('2026-12-08T12:00:00Z');
+  cfMock(t, { model: null });
+  const none = await usagePlan(env, { nowMs: t0 });
+  assert.deepEqual([none.plan, none.source], ['free', 'default']);
+  assert.match(none.error, /boom/);
+  // A good answer, then (after the cache expired) a failure: the last known plan stays.
+  await env.DB.prepare("INSERT INTO cf_cache (key, value, fetched_at) VALUES ('workers:account-settings', ?, ?)")
+    .bind(JSON.stringify({ default_usage_model: 'standard' }), new Date(t0 - 3 * 3_600_000).toISOString()).run();
+  const last = await usagePlan(env, { nowMs: t0 });
+  assert.deepEqual([last.plan, last.source], ['paid', 'last known']);
+});
