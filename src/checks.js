@@ -244,8 +244,11 @@ export const isStagingCheck = (id) => /^gate:staging-/.test(String(id || ''));
 //    these prove the portal's DATABASE answers. Fine = an answer within timeoutMs (one retry after 1.5 s).
 //    kind 'endpoint': a token-only read endpoint of the portal (GET, header X-Ops-Token = env[token]); without the
 //                     secret it shows "not checked" and never alerts.
-//    kind 'feedback': the feedback tool's POST /api/ops/notify, which Ops already calls every 5 minutes over the
-//                     FEEDBACK service binding with OPS_INGEST_TOKEN (src/feedbackloop.js records the answer).
+//                     With `binding`, the request goes over that service binding instead of the internet
+//                     (deep:feedback: the FEEDBACK binding and OPS_INGEST_TOKEN, as the auto-fix run's calls).
+//                     `notifyInfo`: the result also shows how long the auto-fix run's POST /api/ops/notify took
+//                     (information only, never the alert: until 9 Dec 2026 that call WAS the check, and its
+//                     cold-start time tripped it).
 //    kind 'd1':       a `SELECT 1` through Ops' own read-only binding of the portal's D1 database (src/readonly.js).
 // A failure = site_down (high). Staging is not listed here.
 // ---------------------------------------------------------------------------------------------------------------
@@ -255,7 +258,9 @@ export const DEEP = { every: 5, timeoutMs: 5000, staleMinutes: 15, checks: [
   { id: 'deep:ads', site: 'Ad library (database via the Worker)', kind: 'endpoint', url: 'https://ads.overyondrdev.com/api/ops/health', token: 'ADS_OPS_HEALTH_TOKEN' },
   { id: 'deep:requests', site: 'Marketing requests (database via the Worker)', kind: 'endpoint', url: 'https://requests.overyondrdev.com/api/ops/health', token: 'REQUESTS_OPS_HEALTH_TOKEN' },
   { id: 'deep:cards', site: 'Christmas cards (database via the Worker)', kind: 'endpoint', url: 'https://cards.overyondrdev.com/api/ops/health', token: 'CARDS_OPS_HEALTH_TOKEN' },
-  { id: 'deep:feedback', site: 'Feedback tool (database via the Worker)', kind: 'feedback' },
+  // GET /api/ops/health of the feedback tool: token-only, one read of `feedback`, { ok, db_ms } only.
+  { id: 'deep:feedback', site: 'Feedback tool (database via the Worker)', kind: 'endpoint', url: 'https://feedback.overyondrdev.com/api/ops/health',
+    token: 'OPS_INGEST_TOKEN', binding: 'FEEDBACK', notifyInfo: true },
   { id: 'db:yondr-feedback', site: 'Feedback tool database', kind: 'd1', binding: 'FEEDBACK_DB' },
   { id: 'db:yondr-ad-portal-db', site: 'Ad library database', kind: 'd1', binding: 'ADS_DB' },
   { id: 'db:yondr-asset-library', site: 'Asset Library database', kind: 'd1', binding: 'ASSETS_DB' },

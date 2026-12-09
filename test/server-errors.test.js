@@ -157,7 +157,7 @@ test('deep checks: token endpoint 200 = fine, 500 twice = site down (high), no t
   const none = await deepChecks(env, Date.now(), { retryMs: 0 });
   assert.equal(none.find((r) => r.id === 'deep:assets').ok, null, 'no ASSETS_OPS_READ_TOKEN: not checked, no alert');
   assert.match(none.find((r) => r.id === 'deep:assets').detail, /ASSETS_OPS_READ_TOKEN/);
-  assert.equal(none.find((r) => r.id === 'deep:feedback').ok, null, 'not called yet');
+  assert.equal(none.find((r) => r.id === 'deep:feedback').ok, null, 'not checked without OPS_INGEST_TOKEN or the FEEDBACK binding');
   for (const id of ['db:yondr-feedback', 'db:yondr-ad-portal-db', 'db:yondr-asset-library', 'db:yondr-marketing-requests-db', 'db:yondr-christmas-cards']) {
     assert.equal(none.find((r) => r.id === id).ok, true, `${id}: SELECT 1 through the read-only binding`);
   }
@@ -220,20 +220,71 @@ test('deep checks: the ad library, marketing requests and cards answer through t
   assert.match(c.detail, /answered 401/);
 });
 
-test('deep:feedback: the 5-minute call to the feedback tool is recorded and judged; a stale answer is "not checked"', async () => {
+test('deep:feedback probes GET /api/ops/health over the FEEDBACK binding; fails only on two slow or failed answers in a row', async () => {
   const T = Date.now();
-  env.FEEDBACK = { fetch: async () => Response.json({ ok: true, sent: 0 }) };
-  await runFeedbackLoop(env, { nowMs: T });
-  const r = (await deepChecks(env, T + MIN, { retryMs: 0 })).find((x) => x.id === 'deep:feedback');
+  const check = DEEP.checks.find((c) => c.id === 'deep:feedback');
+  assert.equal(check.kind, 'endpoint');
+  assert.equal(check.url, 'https://feedback.overyondrdev.com/api/ops/health');
+  const e = { ...env, OPS_INGEST_TOKEN: 'ingest-token-0123456789abcdef0123456789' };
+  delete e.FEEDBACK;
+  const internet = async () => { throw new Error('must go over the service binding'); };
+  const one = async (nowMs = T) => (await deepChecks(e, nowMs, { retryMs: 0, fetchFn: internet })).find((x) => x.id === 'deep:feedback');
+  assert.match((await one()).detail, /FEEDBACK service binding is missing/);
+  assert.equal((await one()).ok, null);
+
+  const calls = [];
+  let answers = [];
+  e.FEEDBACK = { fetch: async (req) => {
+    calls.push({ url: req.url, method: req.method, token: req.headers.get('x-ops-token') });
+    const a = answers.length ? answers.shift() : { status: 200 };
+    if (a.delay) await new Promise((r) => setTimeout(r, a.delay));
+    return Response.json(a.status === 200 ? { ok: true, db_ms: 3 } : { error: 'x' }, { status: a.status });
+  } };
+  const good = await one();
+  assert.equal(good.ok, true);
+  assert.deepEqual(calls, [{ url: check.url, method: 'GET', token: e.OPS_INGEST_TOKEN }]);
+
+  // One slow or failed answer followed by a good one: fine (retried once).
+  answers = [{ status: 500 }];
+  assert.equal((await one()).ok, true);
+  const fast = { ...DEEP, timeoutMs: 50 };
+  answers = [{ status: 200, delay: 80 }];
+  const blip = (await deepChecks(e, T, { retryMs: 0, fetchFn: internet, cfg: fast })).find((x) => x.id === 'deep:feedback');
+  assert.equal(blip.ok, true, 'one slow answer is not an alert');
+  // Two in a row: site down (high).
+  answers = [{ status: 200, delay: 80 }, { status: 200, delay: 80 }];
+  const slow = (await deepChecks(e, T, { retryMs: 0, fetchFn: internet, cfg: fast })).find((x) => x.id === 'deep:feedback');
+  assert.equal(slow.ok, false);
+  assert.equal(slow.event, 'site_down');
+  assert.match(slow.detail, /twice in a row/);
+  answers = [{ status: 503 }, { status: 503 }];
+  assert.match((await one()).detail, /answered 503 instead of 200, twice in a row/);
+  // No token: not checked, and nothing is called.
+  calls.length = 0;
+  assert.equal((await deepChecks({ ...e, OPS_INGEST_TOKEN: '' }, T, { retryMs: 0, fetchFn: internet })).find((x) => x.id === 'deep:feedback').ok, null);
+  assert.equal(calls.length, 0);
+});
+
+test('deep:feedback: the auto-fix run\'s notify time is shown as information only, never the alert', async () => {
+  const T = Date.now();
+  const e = { ...env, OPS_INGEST_TOKEN: 'ingest-token-0123456789abcdef0123456789' };
+  // The notify call is slow (the 9 Dec 2026 alerts), the health endpoint is fine: no alert, the time is in the detail.
+  e.FEEDBACK = { fetch: async (req) => (new URL(req.url).pathname === '/api/ops/notify' ? Response.json({ ok: true }) : Response.json({ ok: true, db_ms: 2 })) };
+  await runFeedbackLoop(e, { nowMs: T });
+  await recordFeedbackProbe(e.DB, { status: 200, ms: 6500 }, T);
+  const r = (await deepChecks(e, T + MIN, { retryMs: 0 })).find((x) => x.id === 'deep:feedback');
   assert.equal(r.ok, true);
-  env.FEEDBACK = { fetch: async () => Response.json({ error: 'Something went wrong.' }, { status: 500 }) };
-  await runFeedbackLoop(env, { nowMs: T + 5 * MIN });
-  const bad = (await deepChecks(env, T + 6 * MIN, { retryMs: 0 })).find((x) => x.id === 'deep:feedback');
-  assert.equal(bad.ok, false);
-  assert.match(bad.detail, /answered 500/);
-  assert.equal((await deepChecks(env, T + 60 * MIN, { retryMs: 0 })).find((x) => x.id === 'deep:feedback').ok, null, 'stale');
-  await recordFeedbackProbe(env.DB, { status: 0, error: 'network lost' }, T);
-  assert.match((await deepChecks(env, T + MIN, { retryMs: 0 })).find((x) => x.id === 'deep:feedback').detail, /network lost/);
+  assert.match(r.detail, /Information only: the auto-fix run's notify call at \d\d:\d\d UTC answered 200 in 6\.5 s/);
+  // A failed notify call does not fail the check either.
+  e.FEEDBACK = { fetch: async (req) => (new URL(req.url).pathname === '/api/ops/notify' ? Response.json({ error: 'x' }, { status: 500 }) : Response.json({ ok: true, db_ms: 2 })) };
+  await runFeedbackLoop(e, { nowMs: T + 5 * MIN });
+  const r2 = (await deepChecks(e, T + 6 * MIN, { retryMs: 0 })).find((x) => x.id === 'deep:feedback');
+  assert.equal(r2.ok, true);
+  assert.match(r2.detail, /answered 500/);
+  await recordFeedbackProbe(e.DB, { status: 0, error: 'network lost' }, T + 6 * MIN);
+  assert.match((await deepChecks(e, T + 7 * MIN, { retryMs: 0 })).find((x) => x.id === 'deep:feedback').detail, /failed \(network lost\)/);
+  // A stale notify answer adds nothing.
+  assert.doesNotMatch((await deepChecks(e, T + 60 * MIN, { retryMs: 0 })).find((x) => x.id === 'deep:feedback').detail, /Information only/);
 });
 
 // ------------------------------------------------------------------------------------------- incident replay

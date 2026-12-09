@@ -1,9 +1,10 @@
 // Deep health checks (README "Deep health checks"; DEEP in src/checks.js). The signed-out gate checks only prove that
 // a site sends people to the sign-in; these prove that the portal's database answers, every 5 minutes:
 //   endpoint  a token-only read endpoint of the portal (e.g. Asset Library GET /api/ops/usage with X-Ops-Token); it runs
-//             in the portal's own Worker and reads its D1. Without the token secret: "not checked", no alert.
-//   feedback  the answer to POST /api/ops/notify, which the auto-fix run already sends to the feedback tool every 5
-//             minutes (src/feedbackloop.js records it with recordFeedbackProbe). Its handler reads the feedback D1.
+//             in the portal's own Worker and reads its D1. Without the token secret: "not checked", no alert. With
+//             `binding` (deep:feedback → GET /api/ops/health over FEEDBACK) the call goes over that service binding.
+//             deep:feedback also shows the auto-fix run's last POST /api/ops/notify time (recordFeedbackProbe), as
+//             information only: it is never what fails the check.
 //   d1        `SELECT 1` through Ops' own read-only binding of the portal's database (src/readonly.js).
 // evaluateDeep() is pure; nothing here writes another tool's data.
 import { DEEP } from './checks.js';
@@ -26,7 +27,7 @@ export function evaluateDeep(check, r, cfg = DEEP) {
   if (!r.error && r.status === 200 && r.ms <= cfg.timeoutMs) return { ...base, ok: true, detail: `The database answered in ${secs(r.ms)}.` };
   const what = r.error ? `failed (${r.error})` : r.status !== 200 ? `answered ${r.status} instead of 200` : `took ${secs(r.ms)} (limit ${secs(cfg.timeoutMs)})`;
   return { ...base, ok: false, event: 'site_down', severity: 'high', title: `${check.site} is not answering`,
-    detail: `${check.kind === 'd1' ? 'A one-row read of the database' : 'The database check'} ${what}${check.kind === 'feedback' ? '' : ', twice in a row'}. Signed-in people are probably seeing errors. ` +
+    detail: `${check.kind === 'd1' ? 'A one-row read of the database' : 'The database check'} ${what}, twice in a row. Signed-in people are probably seeing errors. ` +
       `Look at Cloudflare → Workers & Pages → D1 and the Worker's Logs (Workers Observability).` };
 }
 
@@ -46,17 +47,14 @@ export async function probeDeep(env, check, { nowMs = Date.now(), fetchFn = fetc
   if (check.kind === 'endpoint') {
     const token = env[check.token];
     if (!token) return { skipped: `Not checked: the ${check.token} secret is not set (README "Deep health checks").` };
+    const service = check.binding ? env[check.binding] : null;
+    if (check.binding && !service) return { skipped: `Not checked: the ${check.binding} service binding is missing.` };
+    const send = service ? (url, init) => service.fetch(new Request(url, init)) : fetchFn;
     return timed(async () => {
-      const res = await fetchFn(check.url, { headers: { 'x-ops-token': token, 'user-agent': UA }, redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(cfg.timeoutMs) });
+      const res = await send(check.url, { headers: { 'x-ops-token': token, 'user-agent': UA }, redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(cfg.timeoutMs) });
       if (res.body) await res.body.cancel().catch(() => {});
       return res.status;
     }, cfg.timeoutMs);
-  }
-  if (check.kind === 'feedback') {
-    const last = await getInternal(env.DB, 'deep:feedback');
-    if (!last) return { skipped: 'Not checked yet: the auto-fix run has not called the feedback tool (needs OPS_INGEST_TOKEN and the FEEDBACK binding).' };
-    if (nowMs - Date.parse(last.at) > cfg.staleMinutes * MIN) return { skipped: `Not checked: the last call to the feedback tool was at ${last.at.slice(11, 16)} UTC (the auto-fix run is not running).` };
-    return last;
   }
   if (check.kind === 'd1') {
     const db = readOnly(env[check.binding]);
@@ -71,14 +69,21 @@ export async function deepChecks(env, nowMs = Date.now(), { fetchFn = fetch, ret
   return Promise.all(cfg.checks.map(async (check) => {
     let r = await probeDeep(env, check, { nowMs, fetchFn, cfg });
     let res = evaluateDeep(check, r, cfg);
-    // The feedback answer is recorded by another run; only live probes are retried.
-    if (res.ok === false && check.kind !== 'feedback') {
+    if (res.ok === false) {
       await new Promise((ok) => setTimeout(ok, retryMs));
       r = await probeDeep(env, check, { nowMs, fetchFn, cfg });
       res = evaluateDeep(check, r, cfg);
     }
-    return res;
+    return check.notifyInfo ? { ...res, detail: `${res.detail}${await notifyInfo(env, nowMs, cfg)}` } : res;
   }));
+}
+
+/** deep:feedback's extra line: the auto-fix run's last notify call. Information only; never fails the check. */
+async function notifyInfo(env, nowMs, cfg = DEEP) {
+  const last = await getInternal(env.DB, 'deep:feedback').catch(() => null);
+  if (!last || !last.at || nowMs - Date.parse(last.at) > cfg.staleMinutes * MIN) return '';
+  const how = last.error ? `failed (${last.error})` : `answered ${last.status} in ${((last.ms || 0) / 1000).toFixed(1)} s`;
+  return ` (Information only: the auto-fix run's notify call at ${last.at.slice(11, 16)} UTC ${how}.)`;
 }
 
 /** Record the feedback tool's answer to POST /api/ops/notify (src/feedbackloop.js). Never throws. */
