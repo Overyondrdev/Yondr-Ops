@@ -10,10 +10,11 @@ test('Yondr Tasks: staging is checked; production checks stay off until launched
   assert.equal(LAUNCHED.tasks, false, 'flip at "ship it"');
   assert.equal(LAUNCHED['tasks-staging'], true);
   assert.ok(GATE.some((c) => c.id === 'gate:staging-tasks'));
-  assert.ok(GATED_HOSTS.includes('staging-tasks.overyondrdev.com'));
+  const gated = new Set(GATED_HOSTS);
+  assert.ok(gated.has('staging-tasks.overyondrdev.com'));
   assert.ok(WORKERS.some((w) => w.worker === 'yondr-tasks-staging' && w.staging));
   assert.ok(!GATE.some((c) => new URL(c.url).hostname === 'tasks.overyondrdev.com'));
-  assert.ok(!GATED_HOSTS.includes('tasks.overyondrdev.com'), 'no Access warning for the unlisted production host');
+  assert.ok(!gated.has('tasks.overyondrdev.com'), 'no Access warning for the unlisted production host');
   assert.ok(!DEEP.checks.some((c) => c.id === 'deep:tasks'));
   assert.ok(!WORKERS.some((w) => w.worker === 'yondr-tasks'));
   assert.ok(!PORTALS.some((p) => p.id === 'tasks'));
