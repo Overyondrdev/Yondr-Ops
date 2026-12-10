@@ -5,6 +5,7 @@ import worker from '../src/index.js';
 import { reviewList } from '../src/people.js';
 import { runMonitor } from '../src/monitor.js';
 import { applySchema, resetSchemaCache } from '../src/schema.js';
+import { WORKERS } from '../src/checks.js';
 import { ADMIN, callWorker, makeEnv, NEWBIE, OWNER, probes, STAFF } from './helpers.js';
 
 let env;
@@ -109,7 +110,7 @@ test('overview: one call with sites, incidents, issues, auto-fix, backups, setup
   const r = await call('/api/overview');
   assert.equal(r.status, 200);
   const d = r.data;
-  assert.equal(d.sites.length, 15); // one per Worker in WORKERS (incl. Website V3, the Marketing Requests, Christmas cards, Ad library, Asset Library and Feedback staging twins)
+  assert.equal(d.sites.length, WORKERS.length); // one per Worker in WORKERS (incl. Website V3 and the staging twins; launched portals only)
   assert.equal(d.feedback.critical_open, 1);
   assert.equal(d.feedback.new_total, 2);
   assert.ok(d.setup.secrets.find((s) => s.worker === 'yondr-ops').missing.includes('CF_API_TOKEN'));

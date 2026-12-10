@@ -9,12 +9,11 @@ export const DASHBOARD_URL = 'https://ops.overyondrdev.com';
 
 // Launch switches. A portal that exists but isn't live yet has its checks written below with `launch: '<name>'`; they
 // stay OFF (not fetched, not shown, never alerting) until its switch here is true. Flipping one is the whole change.
-//   'tasks-staging'  staging-tasks.overyondrdev.com (Yondr Tasks' staging twin, deployed 10 Dec 2026). On once the host
-//                    is listed in the Access Bypass app (owner's OK pending): until then cf:access-bypass, which ignores
-//                    the *.overyondrdev.com catch-all, would raise config_drift for it.
+//   'tasks-staging'  staging-tasks.overyondrdev.com (Yondr Tasks' staging twin, deployed 10 Dec 2026). On since the host
+//                    was listed in the Access Bypass app (owner's OK, 10 Dec 2026).
 //   'tasks'          tasks.overyondrdev.com (Yondr Tasks). On at the owner's "ship it", with the first production deploy:
 //                    before that the host has no Worker behind it, so gate:tasks and deep:tasks would page "site down".
-export const LAUNCHED = { 'tasks-staging': false, tasks: false };
+export const LAUNCHED = { 'tasks-staging': true, tasks: false };
 export const isLive = (c) => !c || !c.launch || LAUNCHED[c.launch] === true;
 
 // ---------------------------------------------------------------------------------------------------------------

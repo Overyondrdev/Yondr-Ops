@@ -98,7 +98,7 @@ Every 5 minutes (cron `*/5 * * * *`), as a signed-out visitor, without following
 
 | Check | Fine when | Otherwise |
 | --- | --- | --- |
-| `overyondrdev.com`, `www.`, `v1.`, `v2.`, `v3.`, `ads.`, `assets.`, `requests.`, `staging-requests.`, `staging-ads.`, `staging-assets.` and `staging-feedback./admin` (the Marketing Requests, Ad library, Asset Library and Feedback tool staging twins), `feedback./admin`, `ops.` (this dashboard, `gate:ops`) | 302 to `https://auth.overyondrdev.com/login?…` | 200 = **site exposed** (critical); 5xx/timeout = **site down** (critical, after one retry); Access login = warning (costs seats); anything else = site down (high) |
+| `overyondrdev.com`, `www.`, `v1.`, `v2.`, `v3.`, `ads.`, `assets.`, `requests.`, `staging-requests.`, `staging-ads.`, `staging-assets.`, `staging-tasks.` and `staging-feedback./admin` (the Marketing Requests, Ad library, Asset Library, Yondr Tasks and Feedback tool staging twins), `feedback./admin`, `ops.` (this dashboard, `gate:ops`) | 302 to `https://auth.overyondrdev.com/login?…` | 200 = **site exposed** (critical); 5xx/timeout = **site down** (critical, after one retry); Access login = warning (costs seats); anything else = site down (high) |
 | `cards.`, `staging-cards.` (the Christmas cards staging twin) | redirect to its own `/auth` | same |
 | `auth.overyondrdev.com/login` | 200 | site down |
 | `feedback./widget.js` | 200 | site down |
@@ -193,7 +193,7 @@ now, each tagged `launch: '<name>'`, and they stay off (not fetched, not shown, 
 
 | Switch | Turns on | When |
 | --- | --- | --- |
-| `tasks-staging` | `gate:staging-tasks`, the `yondr-tasks-staging` Worker card | once `staging-tasks.overyondrdev.com` is listed in the Access Bypass app (owner's OK pending; until then `cf:access-bypass`, which ignores the `*.overyondrdev.com` catch-all, would warn) |
+| `tasks-staging` (**on**) | `gate:staging-tasks`, the `yondr-tasks-staging` Worker card | on since 10 Dec 2026, when `staging-tasks.overyondrdev.com` was listed in the Access Bypass app (owner's OK) |
 | `tasks` | `gate:tasks`, `deep:tasks` (`GET https://tasks.overyondrdev.com/api/ops/health`, `TASKS_OPS_HEALTH_TOKEN`), the `yondr-tasks` Worker card, Yondr Tasks in People & roles (`ROLES_TASKS`) | the owner's "ship it" (first production deploy of Yondr Tasks; `tasks.` listed in the Bypass app too) |
 
 ## Alerts
