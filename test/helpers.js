@@ -115,6 +115,9 @@ export function probes(overrides = {}) {
     if (overrides[url]) return overrides[url];
     if (url === 'https://cards.overyondrdev.com/') return { status: 302, location: 'https://cards.overyondrdev.com/auth' };
     if (url === 'https://staging-cards.overyondrdev.com/') return { status: 302, location: 'https://staging-cards.overyondrdev.com/auth' };
+    // The Brand Schedule sends signed-out people to its own sign-in page (Google for staff, email box for guests).
+    if (url === 'https://schedule.overyondrdev.com/' || url === 'https://staging-schedule.overyondrdev.com/') return { status: 302, location: '/signin?return=%2F' };
+    if (url === 'https://schedule.overyondrdev.com/api/schedule') return { status: 401 };
     if (url === 'https://auth.overyondrdev.com/login' || url.endsWith('/widget.js')) return { status: 200 };
     if (url.endsWith('/api/me') || url === 'https://auth.overyondrdev.com/api/people') return { status: 401 };
     if (url === 'https://overyondr.com/') return { status: 301, location: 'https://www.overyondr.com/', server: 'Squarespace' };
