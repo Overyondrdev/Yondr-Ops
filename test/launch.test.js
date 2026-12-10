@@ -8,8 +8,9 @@ import { PORTALS } from '../src/roles.js';
 
 test('Yondr Tasks checks are off until launched', () => {
   assert.equal(LAUNCHED.tasks, false, 'flip at "ship it"');
-  assert.ok(!GATE.some((c) => /tasks\.overyondrdev\.com/.test(c.url)));
-  assert.ok(!GATED_HOSTS.some((h) => h.endsWith('tasks.overyondrdev.com')), 'no Access warning for an unlisted host');
+  const TASK_HOSTS = ['tasks.overyondrdev.com', 'staging-tasks.overyondrdev.com'];
+  assert.ok(!GATE.some((c) => TASK_HOSTS.includes(new URL(c.url).hostname)));
+  assert.ok(!GATED_HOSTS.some((h) => TASK_HOSTS.includes(h)), 'no Access warning for an unlisted host');
   assert.ok(!DEEP.checks.some((c) => c.id === 'deep:tasks'));
   assert.ok(!WORKERS.some((w) => w.worker.startsWith('yondr-tasks')));
   assert.ok(!PORTALS.some((p) => p.id === 'tasks'));
