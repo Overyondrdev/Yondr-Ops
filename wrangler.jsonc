@@ -38,7 +38,9 @@
     { "binding": "ROLES_ASSETS", "service": "yondr-asset-library" },
     { "binding": "ROLES_ADS", "service": "yondr-ad-portal" },
     { "binding": "ROLES_REQUESTS", "service": "yondr-marketing-requests" },
-    { "binding": "ROLES_CARDS", "service": "yondr-christmas-cards" }
+    { "binding": "ROLES_CARDS", "service": "yondr-christmas-cards" },
+    // Yondr Tasks (tasks-portal). Used once checks.js LAUNCHED.tasks is on ("ship it").
+    { "binding": "ROLES_TASKS", "service": "yondr-tasks" }
   ],
   // The people directory of the sign-in Worker yondr-auth (KV `yondr-directory`): ops reads the sync status
   // (directory:meta) and names for the digest. READ ONLY by code (src/directory.js; scripts/check.mjs enforces it).

@@ -7,6 +7,16 @@ export const ACCOUNT_ID = '3fac6c19097c5692e17198cffa818085';
 export const AUTH_LOGIN = 'https://auth.overyondrdev.com/login';
 export const DASHBOARD_URL = 'https://ops.overyondrdev.com';
 
+// Launch switches. A portal that exists but isn't live yet has its checks written below with `launch: '<name>'`; they
+// stay OFF (not fetched, not shown, never alerting) until its switch here is true. Flipping one is the whole change.
+//   'tasks-staging'  staging-tasks.overyondrdev.com (Yondr Tasks' staging twin, deployed 10 Dec 2026). On once the host
+//                    is listed in the Access Bypass app (owner's OK pending): until then cf:access-bypass, which ignores
+//                    the *.overyondrdev.com catch-all, would raise config_drift for it.
+//   'tasks'          tasks.overyondrdev.com (Yondr Tasks). On at the owner's "ship it", with the first production deploy:
+//                    before that the host has no Worker behind it, so gate:tasks and deep:tasks would page "site down".
+export const LAUNCHED = { 'tasks-staging': false, tasks: false };
+export const isLive = (c) => !c || !c.launch || LAUNCHED[c.launch] === true;
+
 // ---------------------------------------------------------------------------------------------------------------
 // 1. Signed-out gate checks (every 5 minutes). Each request is sent WITHOUT cookies and WITHOUT following redirects.
 //    expect: 'login'           302 to https://auth.overyondrdev.com/login?...  (a 200 here = "site exposed")
@@ -14,7 +24,7 @@ export const DASHBOARD_URL = 'https://ops.overyondrdev.com';
 //            { status: n }      exactly that status (a 200 where 401 is expected = "site exposed")
 //    site: the name people see in alerts.
 // ---------------------------------------------------------------------------------------------------------------
-export const GATE = [
+const ALL_GATE = [
   { id: 'gate:portal', site: 'Portal (overyondrdev.com)', url: 'https://overyondrdev.com/', expect: 'login' },
   { id: 'gate:www', site: 'Portal (www)', url: 'https://www.overyondrdev.com/', expect: 'login' },
   { id: 'gate:v1', site: 'Website V1', url: 'https://v1.overyondrdev.com/', expect: 'login' },
@@ -41,7 +51,11 @@ export const GATE = [
   { id: 'gate:auth-directory', site: 'People directory', url: 'https://auth.overyondrdev.com/api/people', expect: { status: 401 } },
   // Ops' own dashboard (its own Worker): signed out it must still demand the Yondr sign-in.
   { id: 'gate:ops', site: 'Yondr Ops', url: 'https://ops.overyondrdev.com/', expect: 'login' },
+  // Yondr Tasks (tasks-portal): off until launched (LAUNCHED above).
+  { id: 'gate:tasks', site: 'Yondr Tasks', url: 'https://tasks.overyondrdev.com/', expect: 'login', launch: 'tasks' },
+  { id: 'gate:staging-tasks', site: 'Yondr Tasks (staging)', url: 'https://staging-tasks.overyondrdev.com/', expect: 'login', launch: 'tasks-staging' },
 ];
+export const GATE = ALL_GATE.filter(isLive);
 
 // Hosts that must be listed in the Access Bypass application (they check the Yondr sign-in themselves).
 // Derived from GATE plus hosts that aren't fetched above.
@@ -72,13 +86,17 @@ export const BUILDS = { every: 5, workers: [
 // What should exist in the account (docs/OPERATIONS.md section 1). New or missing = warning.
 export const EXPECTED_INVENTORY = { every: 60,
   workers: ['overyondr-website-v1', 'overyondr-website-v2', 'overyondr-website-v3', 'yondr-feedback', 'yondr-auth', 'yondr-ad-portal', 'yondr-asset-library', 'yondr-christmas-cards',
-    'yondr-marketing-requests', 'yondr-marketing-requests-staging', 'yondr-christmas-cards-staging', 'yondr-ad-portal-staging', 'yondr-asset-library-staging', 'yondr-feedback-staging', 'yondr-ops'],
+    'yondr-marketing-requests', 'yondr-marketing-requests-staging', 'yondr-christmas-cards-staging', 'yondr-ad-portal-staging', 'yondr-asset-library-staging', 'yondr-feedback-staging', 'yondr-ops',
+    // Yondr Tasks (10 Dec 2026): the staging twin is deployed; yondr-tasks exists (secrets set) but is empty until "ship it".
+    'yondr-tasks', 'yondr-tasks-staging'],
   d1: ['yondr-feedback', 'yondr-ad-portal-db', 'yondr-asset-library', 'yondr-marketing-requests-db', 'yondr-christmas-cards', 'yondr-ops',
-    'yondr-ops-restore-drill', 'yondr-marketing-requests-staging', 'yondr-christmas-cards-staging', 'yondr-ad-portal-db-staging', 'yondr-asset-library-staging', 'yondr-feedback-staging'],
+    'yondr-ops-restore-drill', 'yondr-marketing-requests-staging', 'yondr-christmas-cards-staging', 'yondr-ad-portal-db-staging', 'yondr-asset-library-staging', 'yondr-feedback-staging',
+    'yondr-tasks', 'yondr-tasks-staging'],
   kv: ['yondr-feedback-screenshots', 'yondr-directory', 'yondr-feedback-screenshots-staging'],
   // yondr-v1-licensed-fonts: V1's private bucket for the licensed 205TF webfonts (font licence, 5 Dec 2026).
   r2: ['yondr-ad-portal-assets', 'yondr-asset-library', 'yondr-marketing-requests-files', 'yondr-brand-public', 'yondr-ops-backups',
-    'yondr-marketing-requests-staging-files', 'yondr-ad-portal-assets-staging', 'yondr-asset-library-staging', 'yondr-v1-licensed-fonts'],
+    'yondr-marketing-requests-staging-files', 'yondr-ad-portal-assets-staging', 'yondr-asset-library-staging', 'yondr-v1-licensed-fonts',
+    'yondr-tasks', 'yondr-tasks-staging'],
 };
 
 export const ACCESS = { every: 60 };
@@ -215,7 +233,7 @@ export function staticChecks() {
 // 6. Workers (Overview, Errors, Deploys, rollback). gates: the GATE checks that show whether the Worker's site works;
 //    a deploy that makes one of them fail is a regression (src/deploys.js). Same names as EXPECTED_INVENTORY.workers.
 // ---------------------------------------------------------------------------------------------------------------
-export const WORKERS = [
+const ALL_WORKERS = [
   { worker: 'overyondr-website-v1', label: 'Website (portal, V1)', gates: ['gate:portal', 'gate:www', 'gate:v1'] },
   { worker: 'overyondr-website-v2', label: 'Website V2', gates: ['gate:v2'] },
   // V3: a design concept (Website Review; no auto-fix builder, so no PROJECT_REPOS entry: its feedback goes to a person).
@@ -233,7 +251,11 @@ export const WORKERS = [
   { worker: 'yondr-asset-library-staging', label: 'Asset Library (staging)', gates: ['gate:staging-assets'], staging: true },
   { worker: 'yondr-feedback-staging', label: 'Feedback tool (staging)', gates: ['gate:staging-feedback'], staging: true },
   { worker: 'yondr-ops', label: 'Yondr Ops', gates: ['gate:ops'] },
+  // Yondr Tasks: off until launched (LAUNCHED). The staging twin is checked and shown, never paged.
+  { worker: 'yondr-tasks', label: 'Yondr Tasks', gates: ['gate:tasks'], launch: 'tasks' },
+  { worker: 'yondr-tasks-staging', label: 'Yondr Tasks (staging)', gates: ['gate:staging-tasks'], staging: true, launch: 'tasks-staging' },
 ];
+export const WORKERS = ALL_WORKERS.filter(isLive);
 export const workerOf = (name) => WORKERS.find((w) => w.worker === name) || null;
 /** Staging twins hold fictional data: their checks run and show on the dashboard, but never page anyone. */
 export const isStagingWorker = (name) => /-staging$/.test(String(name || '')) || !!(workerOf(name) || {}).staging;
@@ -266,7 +288,9 @@ export const DEEP = { every: 5, timeoutMs: 5000, staleMinutes: 15, checks: [
   { id: 'db:yondr-asset-library', site: 'Asset Library database', kind: 'd1', binding: 'ASSETS_DB' },
   { id: 'db:yondr-marketing-requests-db', site: 'Marketing requests database', kind: 'd1', binding: 'REQUESTS_DB' },
   { id: 'db:yondr-christmas-cards', site: 'Christmas cards database', kind: 'd1', binding: 'CARDS_DB' },
-] };
+  // GET /api/ops/health of Yondr Tasks: token-only, one `SELECT 1`, { ok, db_ms } only. Off until launched (LAUNCHED).
+  { id: 'deep:tasks', site: 'Yondr Tasks (database via the Worker)', kind: 'endpoint', url: 'https://tasks.overyondrdev.com/api/ops/health', token: 'TASKS_OPS_HEALTH_TOKEN', launch: 'tasks' },
+].filter(isLive) };
 
 // Server errors per Worker (src/errors.js, every 5 minutes with CF_API_TOKEN). "Server errors" = responses with a 5xx
 // status (Workers Observability, handled 500s included) or failed invocations (Workers analytics), whichever is more.
@@ -289,7 +313,7 @@ export const DEPLOY_WATCH = { watchMinutes: 15, baselineMinutes: 60, minRequests
 // Secrets each Worker needs (names only; Overview "setup gaps", read with GET .../workers/scripts/<name>/settings).
 export const EXPECTED_SECRETS = {
   'yondr-ops': ['CF_API_TOKEN', 'CF_DEPLOY_TOKEN', 'GITHUB_TOKEN', 'OPS_INGEST_TOKEN', 'RESEND_API_KEY', 'ASSETS_OPS_READ_TOKEN',
-    'ADS_OPS_HEALTH_TOKEN', 'REQUESTS_OPS_HEALTH_TOKEN', 'CARDS_OPS_HEALTH_TOKEN'],
+    'ADS_OPS_HEALTH_TOKEN', 'REQUESTS_OPS_HEALTH_TOKEN', 'CARDS_OPS_HEALTH_TOKEN', 'TASKS_OPS_HEALTH_TOKEN'],
   // Each the same random value as its pair in yondr-ops (ASSETS_OPS_READ_TOKEN, ADS_/REQUESTS_/CARDS_OPS_HEALTH_TOKEN):
   // the deep checks deep:assets, deep:ads, deep:requests, deep:cards (README "Deep health checks").
   'yondr-asset-library': ['OPS_READ_TOKEN'],
@@ -302,6 +326,9 @@ export const EXPECTED_SECRETS = {
   'yondr-ad-portal-staging': ['STAGING_TEST_PRIVATE_JWK'],
   'yondr-asset-library-staging': ['STAGING_TEST_PRIVATE_JWK'],
   'yondr-feedback-staging': ['STAGING_TEST_PRIVATE_JWK', 'STAGING_OWNER_EMAILS'],
+  // Yondr Tasks: OPS_HEALTH_TOKEN = TASKS_OPS_HEALTH_TOKEN (set 10 Dec 2026); OWNER_EMAILS is set at "ship it".
+  'yondr-tasks': ['OPS_HEALTH_TOKEN'],
+  'yondr-tasks-staging': ['STAGING_TEST_PRIVATE_JWK', 'OWNER_EMAILS'],
 };
 
 // Cloudflare Access seats (daily): any seat in use means someone signs in through Access instead of the Yondr sign-in.

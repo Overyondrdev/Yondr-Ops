@@ -187,6 +187,15 @@ pairs are listed in the Keys calendar (names only).
 **Adding a site** is one line in `GATE` in `src/checks.js` (plus its Worker name in `EXPECTED_INVENTORY`, and in
 `BUILDS` if it deploys with Workers Builds). Keep each check's `id` stable: history, mutes and incidents hang off it.
 
+**Launch switches** (`LAUNCHED` in `src/checks.js`): a portal that exists before it is live gets its checks written in
+now, each tagged `launch: '<name>'`, and they stay off (not fetched, not shown, never alerting) until its switch is
+`true`. Its Worker, database and bucket are in `EXPECTED_INVENTORY` straight away. Today:
+
+| Switch | Turns on | When |
+| --- | --- | --- |
+| `tasks-staging` | `gate:staging-tasks`, the `yondr-tasks-staging` Worker card | once `staging-tasks.overyondrdev.com` is listed in the Access Bypass app (owner's OK pending; until then `cf:access-bypass`, which ignores the `*.overyondrdev.com` catch-all, would warn) |
+| `tasks` | `gate:tasks`, `deep:tasks` (`GET https://tasks.overyondrdev.com/api/ops/health`, `TASKS_OPS_HEALTH_TOKEN`), the `yondr-tasks` Worker card, Yondr Tasks in People & roles (`ROLES_TASKS`) | the owner's "ship it" (first production deploy of Yondr Tasks; `tasks.` listed in the Bypass app too) |
+
 ## Alerts
 
 ### Alert types and default routing
@@ -513,7 +522,8 @@ roles, and every change is logged in the portal and here.
 - **One table**: a person per row (name and title from the people directory, `directory:v1`, read only), a column per
   portal: **Feedback** (Admin, Owner), **Asset Library** (Contributor, Brand admin, Owner; no role = Viewer), **Ad
   Campaigns** (Editor, Admin; no role = Viewer), **Marketing Requests** (Marketing team, Marketing lead, Admin; no role
-  = Requester), **Christmas Cards** (Admin, Owner; no role = staff). Each cell is a select of that portal's roles plus
+  = Requester), **Christmas Cards** (Admin, Owner; no role = staff), and, once launched, **Yondr Tasks** (Admin, Owner:
+  app roles; no role = workspace and project roles only, managed in Tasks). Each cell is a select of that portal's roles plus
   its "no role". Search, a portal filter, **Add person** (shared directory picker, `<input data-people>`), and each
   portal's rule hint under *Each portal's rules* and in the confirm dialog.
 - **Confirm** before any admin- or owner-level grant or removal (roles marked `admin: true` by the portal); other
@@ -1167,6 +1177,7 @@ Set each with `npx wrangler secret put NAME` (or dashboard → Workers → yondr
 | `CF_DEPLOY_TOKEN` | **Roll back** only | A **separate** user API token, account `3fac6c19…8085` only, *Account · Workers Scripts: Edit*. Only owners can use it (rollback button). Without it rollback is unavailable and the button says so. Set an expiry and put it in the Keys calendar |
 | `GITHUB_TOKEN` | One-click and automatic revert; auto-fix issues; pull-request backstop | Fine-grained personal access token of the **ops GitHub account** ("Auto-fix" → Setup; or a GitHub App token), resource owner **Overyondrdev**, *Only select repositories*: the ones in `ALLOWED_REPOS`. Repository permissions: **Contents: Read and write**, **Pull requests: Read and write**, **Issues: Read and write** (labels), Metadata: Read (automatic). For auto-merge, enable *Settings → General → Allow auto-merge* in each repo. Expiry ≤ 1 year: calendar it |
 | `OPS_INGEST_TOKEN` | `/api/events`, `/api/autofix/*` | Random, ≥ 32 characters: `openssl rand -hex 32`. The same value goes to the feedback tool (Worker secret) and GitHub Actions (org secret) |
+| `TASKS_OPS_HEALTH_TOKEN` | Deep check `deep:tasks` (on at launch) | Set 10 Dec 2026, the same random value as `OPS_HEALTH_TOKEN` on `yondr-tasks` (piped between the two `secret put` commands, never printed). Opens only `GET /api/ops/health` |
 | `ADS_OPS_HEALTH_TOKEN`, `REQUESTS_OPS_HEALTH_TOKEN`, `CARDS_OPS_HEALTH_TOKEN` | Deep checks `deep:ads`, `deep:requests`, `deep:cards` | Random, ≥ 32 characters: `openssl rand -hex 32`, **one value per pair**: the same value goes to `yondr-ad-portal`, `yondr-marketing-requests` and `yondr-christmas-cards` respectively as their `OPS_HEALTH_TOKEN` secret ("Deep health checks" → rotating). Opens only `GET /api/ops/health` (`{ ok, db_ms }`, no personal data). Without one, its check shows "not checked" and Overview lists it under setup gaps |
 | `ASSETS_OPS_READ_TOKEN` | Deep check `deep:assets` | Random, ≥ 32 characters: `openssl rand -hex 32`. The **same value** goes to the Asset Library as its `OPS_READ_TOKEN` secret (asset-library README). Read-only, usage numbers only, no personal data. Without it `deep:assets` shows "not checked" and Overview lists it under setup gaps |
 | `RESEND_API_KEY` | `resend` transport only | Resend → API Keys → *Sending access*, domain `overyondrdev.com` |
@@ -1177,8 +1188,8 @@ Set each with `npx wrangler secret put NAME` (or dashboard → Workers → yondr
 Bindings: `AI` (Workers AI, the auto-fix classifier; about one small request per bug report, against the 10k
 neurons/day free allowance); `DRILL_DB` (D1 `yondr-ops-restore-drill`, `456502b9-…`, already created: scratch database
 for the restore drill only); `FEEDBACK` (service binding to Worker `yondr-feedback`: the feedback loop and role changes in People &
-permissions and People & roles); `ROLES_ASSETS`, `ROLES_ADS`, `ROLES_REQUESTS`, `ROLES_CARDS` (service bindings to
-`yondr-asset-library`, `yondr-ad-portal`, `yondr-marketing-requests`, `yondr-christmas-cards`: People & roles only,
+permissions and People & roles); `ROLES_ASSETS`, `ROLES_ADS`, `ROLES_REQUESTS`, `ROLES_CARDS`, `ROLES_TASKS` (service bindings to
+`yondr-asset-library`, `yondr-ad-portal`, `yondr-marketing-requests`, `yondr-christmas-cards`, `yondr-tasks` (used once Tasks is launched): People & roles only,
 each portal's `/api/ops/roles` with the owner's own session); `DIRECTORY` (KV `yondr-directory`, `5339d657…0536`, owned by the sign-in Worker `yondr-auth`: ops only
 reads `directory:meta` and, for the digest's names, `directory:v1`. KV bindings can't be made read-only, so
 `npm run check` enforces it: only `src/directory.js` touches it, with `get` only).
