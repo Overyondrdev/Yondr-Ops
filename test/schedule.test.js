@@ -21,8 +21,8 @@ test('Brand Schedule: signed out → its own /signin is fine; an exposed page or
 });
 
 test('Brand Schedule: in the Access Bypass list, the Worker cards and the deep check', () => {
-  assert.ok(GATED_HOSTS.includes('schedule.overyondrdev.com'));
-  assert.ok(GATED_HOSTS.includes('staging-schedule.overyondrdev.com'));
+  assert.ok(GATED_HOSTS.some((h) => h === 'schedule.overyondrdev.com'));
+  assert.ok(GATED_HOSTS.some((h) => h === 'staging-schedule.overyondrdev.com'));
   assert.ok(WORKERS.some((w) => w.worker === 'yondr-schedule'));
   assert.ok(WORKERS.find((w) => w.worker === 'yondr-schedule-staging').staging);
   assert.equal(DEEP.checks.find((c) => c.id === 'deep:schedule').token, 'SCHEDULE_OPS_HEALTH_TOKEN');
