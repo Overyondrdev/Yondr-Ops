@@ -242,6 +242,8 @@ test('monitoring via the dashboard: a gated site that answers 200 is an exposed 
     if (url === 'https://v2.overyondrdev.com/') return new Response('<h1>open</h1>', { status: 200 });
     if (url === 'https://cards.overyondrdev.com/') return new Response(null, { status: 302, headers: { location: 'https://cards.overyondrdev.com/auth' } });
     if (url === 'https://staging-cards.overyondrdev.com/') return new Response(null, { status: 302, headers: { location: 'https://staging-cards.overyondrdev.com/auth' } });
+    if (/^https:\/\/(staging-)?schedule\.overyondrdev\.com\/$/.test(url)) return new Response(null, { status: 302, headers: { location: '/signin?return=%2F' } });
+    if (url === 'https://schedule.overyondrdev.com/api/schedule') return new Response('{}', { status: 401 });
     if (url === 'https://auth.overyondrdev.com/login' || url.endsWith('/widget.js')) return new Response('ok');
     if (url.endsWith('/api/me') || url === 'https://auth.overyondrdev.com/api/people') return new Response('{}', { status: 401 });
     if (url === 'https://overyondr.com/') return new Response(null, { status: 301, headers: { location: 'https://www.overyondr.com/', server: 'Squarespace' } });

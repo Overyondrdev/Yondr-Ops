@@ -13,13 +13,16 @@ export const DASHBOARD_URL = 'https://ops.overyondrdev.com';
 //                    was listed in the Access Bypass app (owner's OK, 10 Dec 2026).
 //   'tasks'          tasks.overyondrdev.com (Yondr Tasks). On at the owner's "ship it", with the first production deploy:
 //                    before that the host has no Worker behind it, so gate:tasks and deep:tasks would page "site down".
-export const LAUNCHED = { 'tasks-staging': true, tasks: false };
+//   'schedule-staging', 'schedule'  staging-schedule. / schedule.overyondrdev.com (Yondr Brand Schedule; owner's "fully set
+//                    this up and get it running", 10 Dec 2026). Both deployed and in the Access Bypass app.
+export const LAUNCHED = { 'tasks-staging': true, tasks: false, 'schedule-staging': true, schedule: true };
 export const isLive = (c) => !c || !c.launch || LAUNCHED[c.launch] === true;
 
 // ---------------------------------------------------------------------------------------------------------------
 // 1. Signed-out gate checks (every 5 minutes). Each request is sent WITHOUT cookies and WITHOUT following redirects.
 //    expect: 'login'           302 to https://auth.overyondrdev.com/login?...  (a 200 here = "site exposed")
-//            { redirect: re }   a redirect whose Location matches re (cards uses its own /auth step)
+//            { redirect: re }   a redirect whose Location matches re (cards uses its own /auth step; the Brand Schedule
+//                               its own /signin page, which offers the Yondr Google sign-in and a guest email box)
 //            { status: n }      exactly that status (a 200 where 401 is expected = "site exposed")
 //    site: the name people see in alerts.
 // ---------------------------------------------------------------------------------------------------------------
@@ -53,6 +56,13 @@ const ALL_GATE = [
   // Yondr Tasks (tasks-portal): off until launched (LAUNCHED above).
   { id: 'gate:tasks', site: 'Yondr Tasks', url: 'https://tasks.overyondrdev.com/', expect: 'login', launch: 'tasks' },
   { id: 'gate:staging-tasks', site: 'Yondr Tasks (staging)', url: 'https://staging-tasks.overyondrdev.com/', expect: 'login', launch: 'tasks-staging' },
+  // Yondr Brand Schedule (Overyondrdev/schedule): signed out, its pages send people to its own /signin page and its API
+  // answers 401 (a 200 there = "site exposed").
+  { id: 'gate:schedule', site: 'Brand Schedule', url: 'https://schedule.overyondrdev.com/',
+    expect: { redirect: /^(https:\/\/schedule\.overyondrdev\.com)?\/signin\?return=/ }, launch: 'schedule' },
+  { id: 'gate:schedule-api', site: 'Brand Schedule API', url: 'https://schedule.overyondrdev.com/api/schedule', expect: { status: 401 }, launch: 'schedule' },
+  { id: 'gate:staging-schedule', site: 'Brand Schedule (staging)', url: 'https://staging-schedule.overyondrdev.com/',
+    expect: { redirect: /^(https:\/\/staging-schedule\.overyondrdev\.com)?\/signin\?return=/ }, launch: 'schedule-staging' },
 ];
 export const GATE = ALL_GATE.filter(isLive);
 
@@ -87,15 +97,17 @@ export const EXPECTED_INVENTORY = { every: 60,
   workers: ['overyondr-website-v1', 'overyondr-website-v2', 'overyondr-website-v3', 'yondr-feedback', 'yondr-auth', 'yondr-ad-portal', 'yondr-asset-library', 'yondr-christmas-cards',
     'yondr-marketing-requests', 'yondr-marketing-requests-staging', 'yondr-christmas-cards-staging', 'yondr-ad-portal-staging', 'yondr-asset-library-staging', 'yondr-feedback-staging', 'yondr-ops',
     // Yondr Tasks (10 Dec 2026): the staging twin is deployed; yondr-tasks exists (secrets set) but is empty until "ship it".
-    'yondr-tasks', 'yondr-tasks-staging'],
+    'yondr-tasks', 'yondr-tasks-staging',
+    // Yondr Brand Schedule (10 Dec 2026).
+    'yondr-schedule', 'yondr-schedule-staging'],
   d1: ['yondr-feedback', 'yondr-ad-portal-db', 'yondr-asset-library', 'yondr-marketing-requests-db', 'yondr-christmas-cards', 'yondr-ops',
     'yondr-ops-restore-drill', 'yondr-marketing-requests-staging', 'yondr-christmas-cards-staging', 'yondr-ad-portal-db-staging', 'yondr-asset-library-staging', 'yondr-feedback-staging',
-    'yondr-tasks', 'yondr-tasks-staging'],
+    'yondr-tasks', 'yondr-tasks-staging', 'yondr-schedule', 'yondr-schedule-staging'],
   kv: ['yondr-feedback-screenshots', 'yondr-directory', 'yondr-feedback-screenshots-staging'],
   // yondr-v1-licensed-fonts: V1's private bucket for the licensed 205TF webfonts (font licence, 5 Dec 2026).
   r2: ['yondr-ad-portal-assets', 'yondr-asset-library', 'yondr-marketing-requests-files', 'yondr-brand-public', 'yondr-ops-backups',
     'yondr-marketing-requests-staging-files', 'yondr-ad-portal-assets-staging', 'yondr-asset-library-staging', 'yondr-v1-licensed-fonts',
-    'yondr-tasks', 'yondr-tasks-staging'],
+    'yondr-tasks', 'yondr-tasks-staging', 'yondr-schedule', 'yondr-schedule-staging'],
 };
 
 export const ACCESS = { every: 60 };
@@ -253,6 +265,8 @@ const ALL_WORKERS = [
   // Yondr Tasks: off until launched (LAUNCHED). The staging twin is checked and shown, never paged.
   { worker: 'yondr-tasks', label: 'Yondr Tasks', gates: ['gate:tasks'], launch: 'tasks' },
   { worker: 'yondr-tasks-staging', label: 'Yondr Tasks (staging)', gates: ['gate:staging-tasks'], staging: true, launch: 'tasks-staging' },
+  { worker: 'yondr-schedule', label: 'Brand Schedule', gates: ['gate:schedule', 'gate:schedule-api'], launch: 'schedule' },
+  { worker: 'yondr-schedule-staging', label: 'Brand Schedule (staging)', gates: ['gate:staging-schedule'], staging: true, launch: 'schedule-staging' },
 ];
 export const WORKERS = ALL_WORKERS.filter(isLive);
 export const workerOf = (name) => WORKERS.find((w) => w.worker === name) || null;
@@ -289,6 +303,8 @@ export const DEEP = { every: 5, timeoutMs: 5000, staleMinutes: 15, checks: [
   { id: 'db:yondr-christmas-cards', site: 'Christmas cards database', kind: 'd1', binding: 'CARDS_DB' },
   // GET /api/ops/health of Yondr Tasks: token-only, one `SELECT 1`, { ok, db_ms } only. Off until launched (LAUNCHED).
   { id: 'deep:tasks', site: 'Yondr Tasks (database via the Worker)', kind: 'endpoint', url: 'https://tasks.overyondrdev.com/api/ops/health', token: 'TASKS_OPS_HEALTH_TOKEN', launch: 'tasks' },
+  // GET /api/ops/health of the Brand Schedule: token-only, one read of `tasks`, { ok, db_ms } only.
+  { id: 'deep:schedule', site: 'Brand Schedule (database via the Worker)', kind: 'endpoint', url: 'https://schedule.overyondrdev.com/api/ops/health', token: 'SCHEDULE_OPS_HEALTH_TOKEN', launch: 'schedule' },
 ].filter(isLive) };
 
 // Server errors per Worker (src/errors.js, every 5 minutes with CF_API_TOKEN). "Server errors" = responses with a 5xx
@@ -312,7 +328,7 @@ export const DEPLOY_WATCH = { watchMinutes: 15, baselineMinutes: 60, minRequests
 // Secrets each Worker needs (names only; Overview "setup gaps", read with GET .../workers/scripts/<name>/settings).
 export const EXPECTED_SECRETS = {
   'yondr-ops': ['CF_API_TOKEN', 'CF_DEPLOY_TOKEN', 'GITHUB_TOKEN', 'OPS_INGEST_TOKEN', 'RESEND_API_KEY', 'ASSETS_OPS_READ_TOKEN',
-    'ADS_OPS_HEALTH_TOKEN', 'REQUESTS_OPS_HEALTH_TOKEN', 'CARDS_OPS_HEALTH_TOKEN', 'TASKS_OPS_HEALTH_TOKEN'],
+    'ADS_OPS_HEALTH_TOKEN', 'REQUESTS_OPS_HEALTH_TOKEN', 'CARDS_OPS_HEALTH_TOKEN', 'TASKS_OPS_HEALTH_TOKEN', 'SCHEDULE_OPS_HEALTH_TOKEN'],
   // Each the same random value as its pair in yondr-ops (ASSETS_OPS_READ_TOKEN, ADS_/REQUESTS_/CARDS_OPS_HEALTH_TOKEN):
   // the deep checks deep:assets, deep:ads, deep:requests, deep:cards (README "Deep health checks").
   'yondr-asset-library': ['OPS_READ_TOKEN'],
@@ -328,6 +344,9 @@ export const EXPECTED_SECRETS = {
   // Yondr Tasks: OPS_HEALTH_TOKEN = TASKS_OPS_HEALTH_TOKEN (set 10 Dec 2026); OWNER_EMAILS is set at "ship it".
   'yondr-tasks': ['OPS_HEALTH_TOKEN'],
   'yondr-tasks-staging': ['STAGING_TEST_PRIVATE_JWK', 'OWNER_EMAILS'],
+  // Brand Schedule: OPS_HEALTH_TOKEN = SCHEDULE_OPS_HEALTH_TOKEN (set 10 Dec 2026); OWNER_EMAILS and ACCESS_EMAILS by the hub.
+  'yondr-schedule': ['OWNER_EMAILS', 'ACCESS_EMAILS', 'OPS_HEALTH_TOKEN'],
+  'yondr-schedule-staging': ['STAGING_TEST_PRIVATE_JWK', 'OWNER_EMAILS'],
 };
 
 // Cloudflare Access seats (daily): any seat in use means someone signs in through Access instead of the Yondr sign-in.

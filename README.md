@@ -99,6 +99,8 @@ Every 5 minutes (cron `*/5 * * * *`), as a signed-out visitor, without following
 | Check | Fine when | Otherwise |
 | --- | --- | --- |
 | `overyondrdev.com`, `www.`, `v1.`, `v2.`, `v3.`, `ads.`, `assets.`, `requests.`, `staging-requests.`, `staging-ads.`, `staging-assets.`, `staging-tasks.` and `staging-feedback./admin` (the Marketing Requests, Ad library, Asset Library, Yondr Tasks and Feedback tool staging twins), `feedback./admin`, `ops.` (this dashboard, `gate:ops`) | 302 to `https://auth.overyondrdev.com/login?…` | 200 = **site exposed** (critical); 5xx/timeout = **site down** (critical, after one retry); Access login = warning (costs seats); anything else = site down (high) |
+| `schedule.` and `staging-schedule.` (the Brand Schedule and its staging twin: `gate:schedule`, `gate:staging-schedule`) | 302 to its own `/signin?return=…` page (Google for Yondr staff, an email box for its guests) | 200 = **site exposed** (critical); anything else = site down (high) |
+| `schedule.overyondrdev.com/api/schedule` (`gate:schedule-api`) | 401 | 200 = **site exposed** (critical) |
 | `cards.`, `staging-cards.` (the Christmas cards staging twin) | redirect to its own `/auth` | same |
 | `auth.overyondrdev.com/login` | 200 | site down |
 | `feedback./widget.js` | 200 | site down |
@@ -195,6 +197,7 @@ now, each tagged `launch: '<name>'`, and they stay off (not fetched, not shown, 
 | --- | --- | --- |
 | `tasks-staging` (**on**) | `gate:staging-tasks`, the `yondr-tasks-staging` Worker card | on since 10 Dec 2026, when `staging-tasks.overyondrdev.com` was listed in the Access Bypass app (owner's OK) |
 | `tasks` | `gate:tasks`, `deep:tasks` (`GET https://tasks.overyondrdev.com/api/ops/health`, `TASKS_OPS_HEALTH_TOKEN`), the `yondr-tasks` Worker card, Yondr Tasks in People & roles (`ROLES_TASKS`) | the owner's "ship it" (first production deploy of Yondr Tasks; `tasks.` listed in the Bypass app too) |
+| `schedule-staging` (**on**), `schedule` (**on**) | `gate:staging-schedule`; `gate:schedule`, `gate:schedule-api`, `deep:schedule` (`GET https://schedule.overyondrdev.com/api/ops/health`, `SCHEDULE_OPS_HEALTH_TOKEN`), the `yondr-schedule` / `yondr-schedule-staging` Worker cards | on since 10 Dec 2026 (the owner's "fully set this up and get it running"; both hosts in the Access Bypass app) |
 
 ## Alerts
 
@@ -1178,6 +1181,7 @@ Set each with `npx wrangler secret put NAME` (or dashboard → Workers → yondr
 | `GITHUB_TOKEN` | One-click and automatic revert; auto-fix issues; pull-request backstop | Fine-grained personal access token of the **ops GitHub account** ("Auto-fix" → Setup; or a GitHub App token), resource owner **Overyondrdev**, *Only select repositories*: the ones in `ALLOWED_REPOS`. Repository permissions: **Contents: Read and write**, **Pull requests: Read and write**, **Issues: Read and write** (labels), Metadata: Read (automatic). For auto-merge, enable *Settings → General → Allow auto-merge* in each repo. Expiry ≤ 1 year: calendar it |
 | `OPS_INGEST_TOKEN` | `/api/events`, `/api/autofix/*` | Random, ≥ 32 characters: `openssl rand -hex 32`. The same value goes to the feedback tool (Worker secret) and GitHub Actions (org secret) |
 | `TASKS_OPS_HEALTH_TOKEN` | Deep check `deep:tasks` (on at launch) | Set 10 Dec 2026, the same random value as `OPS_HEALTH_TOKEN` on `yondr-tasks` (piped between the two `secret put` commands, never printed). Opens only `GET /api/ops/health` |
+| `SCHEDULE_OPS_HEALTH_TOKEN` | Deep check `deep:schedule` | Set 10 Dec 2026, the same random value as `OPS_HEALTH_TOKEN` on `yondr-schedule` (piped between the two `secret put` commands, never printed). Opens only `GET /api/ops/health` |
 | `ADS_OPS_HEALTH_TOKEN`, `REQUESTS_OPS_HEALTH_TOKEN`, `CARDS_OPS_HEALTH_TOKEN` | Deep checks `deep:ads`, `deep:requests`, `deep:cards` | Random, ≥ 32 characters: `openssl rand -hex 32`, **one value per pair**: the same value goes to `yondr-ad-portal`, `yondr-marketing-requests` and `yondr-christmas-cards` respectively as their `OPS_HEALTH_TOKEN` secret ("Deep health checks" → rotating). Opens only `GET /api/ops/health` (`{ ok, db_ms }`, no personal data). Without one, its check shows "not checked" and Overview lists it under setup gaps |
 | `ASSETS_OPS_READ_TOKEN` | Deep check `deep:assets` | Random, ≥ 32 characters: `openssl rand -hex 32`. The **same value** goes to the Asset Library as its `OPS_READ_TOKEN` secret (asset-library README). Read-only, usage numbers only, no personal data. Without it `deep:assets` shows "not checked" and Overview lists it under setup gaps |
 | `RESEND_API_KEY` | `resend` transport only | Resend → API Keys → *Sending access*, domain `overyondrdev.com` |
