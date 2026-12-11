@@ -8,6 +8,7 @@
 //                       POST /api/autofix/validity, GET /api/autofix/config
 //                       server-to-server, authenticated by the X-Ops-Token header (./ingest.js)
 //   /brand/*, /robots.txt  public static files
+//   /fonts/*            the licensed brand fonts (Exposure, Milling) from R2, signed in only, same-origin (./yondr-fonts.js)
 // Cron: every 5 minutes → monitoring (./monitor.js); 2 minutes later, every 5 minutes → auto-fix queue, watch,
 // verification and automatic revert (./verify.js, its own invocation so it has its own subrequest budget);
 // 03:17 UTC → backups (./backups.js).
@@ -31,6 +32,7 @@ import { retryRead } from './resilience.js';
 import { getSettings } from './settings.js';
 import { publicStatus } from './status.js';
 import { FILES } from './static.generated.js';
+import { serveFont } from './yondr-fonts.js';
 import { loginUrl } from './yondr-session.js';
 
 // Not exported: the main module may only export handlers.
@@ -45,7 +47,7 @@ const CSP = `default-src 'none'; script-src 'self' ${PEOPLE}; style-src 'self'; 
 export function cacheControl(path) {
   if (path.startsWith('/brand/')) return 'public, max-age=2592000';
   if (path === '/index.html') return 'private, no-cache';
-  if (path === '/app.js' || path === '/app.css') return 'private, max-age=31536000, immutable'; // refs carry ?v=hash
+  if (path === '/app.js' || path === '/app.css' || path === '/yondr-type.css') return 'private, max-age=31536000, immutable'; // refs carry ?v=hash
   return 'public, max-age=86400';
 }
 
@@ -135,7 +137,9 @@ export default {
       }
       if (method !== 'GET' && method !== 'HEAD') return json({ error: 'Method not allowed' }, 405);
       if (path === '/' || path === '/index.html' || path === '/status' || path === '/roles') return serveFile(request, '/index.html');
-      if (path === '/app.js' || path === '/app.css') return serveFile(request, path);
+      if (path === '/app.js' || path === '/app.css' || path === '/yondr-type.css') return serveFile(request, path);
+      // The brand fonts: any signed-in staff member (the /status page too), same-origin only (handbook 13 "Brand type").
+      if (path.startsWith('/fonts/')) return (await serveFont(request, env, { signedIn: !!user })) || notFound();
       return notFound();
     } catch (e) {
       console.error('request failed', method, path, e && e.stack);

@@ -49,7 +49,10 @@
   ],
   "r2_buckets": [
     // Nightly backups (create it first: README "First deploy").
-    { "binding": "BACKUPS", "bucket_name": "yondr-ops-backups" }
+    { "binding": "BACKUPS", "bucket_name": "yondr-ops-backups" },
+    // The licensed brand fonts (Exposure, Milling; 205TF), shared by every signed-in tool and read only here
+    // (src/yondr-fonts.js serves /fonts/* after the sign-in). Never in the repository (public); handbook 13 "Brand type".
+    { "binding": "YONDR_FONTS", "bucket_name": "yondr-v1-licensed-fonts" }
   ],
   // Workers AI: classifies bug reports as objective or subjective for the auto-fix engine (src/classify.js).
   "ai": { "binding": "AI" },
