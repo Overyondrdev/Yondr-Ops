@@ -67,6 +67,7 @@ Platform rules (sign-in, hosts, deploy lessons) live in `Overyondrdev/overyondr-
 | `src/schema.js` | D1 schema of `yondr-ops`, applied automatically; additive changes only |
 | `src/resilience.js` | Brief retries for essential reads on the request path (`retryRead`) |
 | `src/yondr-session.js` | **Unchanged copy** of `overyondr-website-v1/auth/src/session.js` (CI compares) |
+| `src/yondr-fonts.js`, `public/yondr-type.css` | **Unchanged copies** of `overyondr-website-v1/scripts/shared/fonts.js` and `yondr-type.css` (CI compares): the brand fonts at `/fonts/*` (Security model) |
 | `public/` | Dashboard (`index.html`, `app.js`, `app.css`) and brand files; bundled into the Worker by `scripts/build-static.mjs` |
 | `scripts/check.mjs` | Repo rules: syntax, Wrangler safety, read-only foreign DBs, no personal emails or secrets |
 | `test/` | `node --test`; `test/helpers.js` stands in for D1 with `node:sqlite`, R2 and the email binding |
@@ -1167,6 +1168,11 @@ Only needed when the main account (or its backups) is unavailable.
   origin is `https://auth.overyondrdev.com` in `script-src` and `connect-src`: the shared people picker and the
   directory it reads (`/api/people`, with the visitor's own session).
 - `DEV_EMAIL` is honoured on `localhost` only (`.dev.vars`), never in `wrangler.jsonc` (`npm run check` fails).
+- **Brand type** (Exposure and Milling from 205TF; overyondr-website-v1 handbook 13 "Brand type"): the dashboard and
+  `/status` load `/yondr-type.css` first. The font files are licensed, never in this repository (`npm run check` fails
+  on any 205TF font file); the Worker serves them at `/fonts/*` from the private R2 bucket `yondr-v1-licensed-fonts`
+  (binding `YONDR_FONTS`, read only) to any signed-in staff member (the status page is for all staff), same-origin only
+  (no CORS, `Cross-Origin-Resource-Policy: same-origin`, `private` caching). Signed out: the sign-in redirect.
 - Other tools' databases: read-only wrapper; webhook URLs and tokens only in secrets.
 
 ## Secrets

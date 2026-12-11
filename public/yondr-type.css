@@ -1,0 +1,60 @@
+/* Yondr brand type: Exposure and Milling from 205TF (Yondr Brand Guidelines, Typography: Type Hierarchy).
+   For signed-in *.overyondrdev.com tools only, never a public page (owner's decision, 11 Dec 2026; handbook 10).
+   Copy this file (unchanged) into the tool's public files and load it before the tool's own stylesheet; the tool's
+   Worker serves /fonts/* with yondr-fonts.js (same folder here) behind its sign-in. Handbook 13 "Brand type".
+   Source of truth: overyondr-website-v1/scripts/shared/yondr-type.css. Keep copies identical (each tool's CI compares).
+
+   The hierarchy                         Token / class
+   00 Logo     the official logo files, never typeset
+   01 H1       Exposure [-20]                      --font-display, --weight-h1, --track-h1         .yt-h1
+   02 H2       Milling Triplex 1.5mm                 --font-h2, --weight-h2                          .yt-h2
+   03 Eyebrow  Exposure [-50], caps                   --font-display, --weight-eyebrow, --track-eyebrow  .yt-eyebrow
+   04 Body     Milling Triplex 1mm                   --font-text, --weight-body                      .yt-body
+   Buttons     Exposure [-50]                        --font-button, --weight-button                  .yt-button
+
+   One family per typeface; the CSS weight picks the 205TF style, so nothing is ever synthesised:
+     'Yondr Exposure'  100–449 = [-20] · 450–549 = [-30] · 550–900 = [-50] (each with its italic)
+     'Yondr Milling'   100–549 = Triplex 1mm (+ italic) · 550–749 = Triplex 1.5mm · 750–900 = Triplex 2.5mm
+   So `font-weight: 700` on Milling is Triplex 1.5mm, and on Exposure it is [-50].
+   The fallbacks are Times New Roman and Arial scaled to the 205TF widths and heights (size-adjust, ascent and descent
+   overrides), so text barely moves when the fonts arrive (font-display: swap). */
+
+@font-face { font-family: 'Yondr Exposure'; src: url(/fonts/205tf-exposure-20-61ae5f52.woff2) format('woff2'); font-weight: 100 449; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Yondr Exposure'; src: url(/fonts/205tf-exposure-20italic-99a9c477.woff2) format('woff2'); font-weight: 100 449; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Yondr Exposure'; src: url(/fonts/205tf-exposure-30-eff83a20.woff2) format('woff2'); font-weight: 450 549; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Yondr Exposure'; src: url(/fonts/205tf-exposure-30italic-875b3fca.woff2) format('woff2'); font-weight: 450 549; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Yondr Exposure'; src: url(/fonts/205tf-exposure-50-d8bdf740.woff2) format('woff2'); font-weight: 550 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Yondr Exposure'; src: url(/fonts/205tf-exposure-50italic-4aaa8510.woff2) format('woff2'); font-weight: 550 900; font-style: italic; font-display: swap; }
+
+@font-face { font-family: 'Yondr Milling'; src: url(/fonts/205tf-milling-triplex1mm-98ffbd27.woff2) format('woff2'); font-weight: 100 549; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Yondr Milling'; src: url(/fonts/205tf-milling-triplex1mmitalic-db9f7198.woff2) format('woff2'); font-weight: 100 549; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Yondr Milling'; src: url(/fonts/205tf-milling-triplex1-5mm-0f69044f.woff2) format('woff2'); font-weight: 550 749; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Yondr Milling'; src: url(/fonts/205tf-milling-triplex2-5mm-059ca168.woff2) format('woff2'); font-weight: 750 900; font-style: normal; font-display: swap; }
+
+/* Metric-matched fallbacks (measured from the 205TF files against Times New Roman / Arial, 11 Dec 2026). */
+@font-face { font-family: 'Yondr Exposure Fallback'; src: local('Times New Roman'), local('TimesNewRomanPSMT'), local('Liberation Serif'), local('Times'); font-weight: 100 549; size-adjust: 118.8%; ascent-override: 80%; descent-override: 21.1%; line-gap-override: 0%; }
+@font-face { font-family: 'Yondr Exposure Fallback'; src: local('Times New Roman Bold'), local('TimesNewRomanPS-BoldMT'), local('Liberation Serif Bold'), local('Times Bold'); font-weight: 550 900; size-adjust: 111.5%; ascent-override: 85.2%; descent-override: 22.4%; line-gap-override: 0%; }
+@font-face { font-family: 'Yondr Milling Fallback'; src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Helvetica'); font-weight: 100 549; size-adjust: 113.9%; ascent-override: 85.1%; descent-override: 24.7%; line-gap-override: 0%; }
+@font-face { font-family: 'Yondr Milling Fallback'; src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Helvetica Bold'); font-weight: 550 900; size-adjust: 105.2%; ascent-override: 92.1%; descent-override: 26.7%; line-gap-override: 0%; }
+
+:root {
+  --font-display: 'Yondr Exposure', 'Yondr Exposure Fallback', Georgia, serif;
+  --font-text: 'Yondr Milling', 'Yondr Milling Fallback', Arial, sans-serif;
+  --font-h2: var(--font-text);
+  --font-button: var(--font-display);
+  --weight-h1: 400;      /* Exposure [-20] */
+  --weight-h2: 700;      /* Milling Triplex 1.5mm */
+  --weight-eyebrow: 700; /* Exposure [-50] */
+  --weight-button: 700;  /* Exposure [-50] */
+  --weight-body: 400;    /* Milling Triplex 1mm */
+  --weight-strong: 700;  /* Milling Triplex 1.5mm (bold in body text) */
+  --track-h1: 0;            /* "-20" names the Exposure style, not tracking */
+  --track-eyebrow: 0;       /* "-50" names the Exposure style, not tracking */
+}
+
+.yt-h1 { font-family: var(--font-display); font-weight: var(--weight-h1); letter-spacing: var(--track-h1); line-height: 1.1; }
+.yt-h2 { font-family: var(--font-h2); font-weight: var(--weight-h2); letter-spacing: 0; line-height: 1.2; }
+.yt-eyebrow { font-family: var(--font-display); font-weight: var(--weight-eyebrow); letter-spacing: var(--track-eyebrow); text-transform: uppercase; }
+.yt-body { font-family: var(--font-text); font-weight: var(--weight-body); letter-spacing: 0; }
+.yt-body :where(b, strong) { font-weight: var(--weight-strong); }
+.yt-button { font-family: var(--font-button); font-weight: var(--weight-button); letter-spacing: 0; }

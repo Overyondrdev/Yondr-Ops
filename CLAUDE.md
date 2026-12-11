@@ -44,6 +44,7 @@ sign-in, hosts, Access, DNS or deploys.
 | `src/readonly.js` | Read-only wrapper for other tools' databases |
 | `src/schema.js` | D1 schema of `yondr-ops`, applied automatically; additive only |
 | `src/yondr-session.js` | **Unchanged copy** of `overyondr-website-v1/auth/src/session.js` (CI compares) |
+| `src/yondr-fonts.js`, `public/yondr-type.css` | **Unchanged copies** of `overyondr-website-v1/scripts/shared/fonts.js` and `yondr-type.css` (CI compares): brand fonts at `/fonts/*` from R2 (`YONDR_FONTS`, read only), signed in only |
 | `public/` | Dashboard (`index.html`, `app.js`, `app.css`) and brand files, bundled by `scripts/build-static.mjs` |
 | `scripts/check.mjs` | Repo rules: syntax, Wrangler safety, read-only foreign DBs, no personal emails or secrets |
 | `test/` | `node --test`; `test/helpers.js` fakes D1 (`node:sqlite`), R2, the email binding and signs sessions |
