@@ -14,6 +14,7 @@ const ROLES = {
   ads: [{ id: 'editor', label: 'Editor', admin: false }, { id: 'admin', label: 'Admin', admin: true }],
   requests: [{ id: 'marketing', label: 'Marketing team', admin: false }, { id: 'lead', label: 'Marketing lead', admin: true }, { id: 'admin', label: 'Admin', admin: true }],
   cards: [{ id: 'admin', label: 'Admin', admin: true }, { id: 'owner', label: 'Owner', admin: true }],
+  tasks: [{ id: 'admin', label: 'Admin', admin: true }, { id: 'owner', label: 'Owner', admin: true }],
 };
 /** A stand-in portal Worker (service binding): records requests; answers with `reply(req)` or a default roles list. */
 function portal(id, reply) {
@@ -55,11 +56,11 @@ test('owners only: admins get 403, staff 403, signed out 401 (API) and 302 (the 
 test('GET: every portal read as the owner, merged by person, names from the directory', async () => {
   const r = await call('/api/roles', { as: OWNER });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.data.portals.map((p) => [p.id, p.label, p.ok]), [['feedback', 'Feedback', true], ['assets', 'Asset Library', true], ['ads', 'Ad Campaigns', true], ['requests', 'Marketing Requests', true], ['cards', 'Christmas Cards', true]]);
+  assert.deepEqual(r.data.portals.map((p) => [p.id, p.label, p.ok]), [['feedback', 'Feedback', true], ['assets', 'Asset Library', true], ['ads', 'Ad Campaigns', true], ['requests', 'Marketing Requests', true], ['cards', 'Christmas Cards', true], ['tasks', 'Yondr Tasks', true]]);
   assert.equal(r.data.portals[1].hint, 'assets rules');
   const ada = r.data.people.find((p) => p.email === OWNER);
   assert.equal(ada.name, 'Ada Owner');
-  assert.deepEqual(Object.keys(ada.roles), ['feedback', 'assets', 'ads', 'requests', 'cards']);
+  assert.deepEqual(Object.keys(ada.roles), ['feedback', 'assets', 'ads', 'requests', 'cards', 'tasks']);
   assert.equal(ada.roles.ads.locked, 'secret');
   for (const [binding, id] of Object.entries(BINDINGS)) {
     const req = env[binding].seen[0];

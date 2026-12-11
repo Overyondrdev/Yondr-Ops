@@ -15,7 +15,7 @@ export const DASHBOARD_URL = 'https://ops.overyondrdev.com';
 //                    before that the host has no Worker behind it, so gate:tasks and deep:tasks would page "site down".
 //   'schedule-staging', 'schedule'  staging-schedule. / schedule.overyondrdev.com (Yondr Brand Schedule; owner's "fully set
 //                    this up and get it running", 10 Dec 2026). Both deployed and in the Access Bypass app.
-export const LAUNCHED = { 'tasks-staging': true, tasks: false, 'schedule-staging': true, schedule: true };
+export const LAUNCHED = { 'tasks-staging': true, tasks: true, 'schedule-staging': true, schedule: true };
 export const isLive = (c) => !c || !c.launch || LAUNCHED[c.launch] === true;
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -53,7 +53,7 @@ const ALL_GATE = [
   { id: 'gate:auth-directory', site: 'People directory', url: 'https://auth.overyondrdev.com/api/people', expect: { status: 401 } },
   // Ops' own dashboard (its own Worker): signed out it must still demand the Yondr sign-in.
   { id: 'gate:ops', site: 'Yondr Ops', url: 'https://ops.overyondrdev.com/', expect: 'login' },
-  // Yondr Tasks (tasks-portal): off until launched (LAUNCHED above).
+  // Yondr Tasks (tasks-portal): live since 11 Dec 2026 (LAUNCHED above).
   { id: 'gate:tasks', site: 'Yondr Tasks', url: 'https://tasks.overyondrdev.com/', expect: 'login', launch: 'tasks' },
   { id: 'gate:staging-tasks', site: 'Yondr Tasks (staging)', url: 'https://staging-tasks.overyondrdev.com/', expect: 'login', launch: 'tasks-staging' },
   // Yondr Brand Schedule (Overyondrdev/schedule): signed out, its pages send people to its own /signin page and its API
@@ -262,7 +262,7 @@ const ALL_WORKERS = [
   { worker: 'yondr-asset-library-staging', label: 'Asset Library (staging)', gates: ['gate:staging-assets'], staging: true },
   { worker: 'yondr-feedback-staging', label: 'Feedback tool (staging)', gates: ['gate:staging-feedback'], staging: true },
   { worker: 'yondr-ops', label: 'Yondr Ops', gates: ['gate:ops'] },
-  // Yondr Tasks: off until launched (LAUNCHED). The staging twin is checked and shown, never paged.
+  // Yondr Tasks: live since 11 Dec 2026 (LAUNCHED). The staging twin is checked and shown, never paged.
   { worker: 'yondr-tasks', label: 'Yondr Tasks', gates: ['gate:tasks'], launch: 'tasks' },
   { worker: 'yondr-tasks-staging', label: 'Yondr Tasks (staging)', gates: ['gate:staging-tasks'], staging: true, launch: 'tasks-staging' },
   { worker: 'yondr-schedule', label: 'Brand Schedule', gates: ['gate:schedule', 'gate:schedule-api'], launch: 'schedule' },
@@ -301,7 +301,7 @@ export const DEEP = { every: 5, timeoutMs: 5000, staleMinutes: 15, checks: [
   { id: 'db:yondr-asset-library', site: 'Asset Library database', kind: 'd1', binding: 'ASSETS_DB' },
   { id: 'db:yondr-marketing-requests-db', site: 'Marketing requests database', kind: 'd1', binding: 'REQUESTS_DB' },
   { id: 'db:yondr-christmas-cards', site: 'Christmas cards database', kind: 'd1', binding: 'CARDS_DB' },
-  // GET /api/ops/health of Yondr Tasks: token-only, one `SELECT 1`, { ok, db_ms } only. Off until launched (LAUNCHED).
+  // GET /api/ops/health of Yondr Tasks: token-only, one `SELECT 1`, { ok, db_ms } only. Live since 11 Dec 2026 (LAUNCHED).
   { id: 'deep:tasks', site: 'Yondr Tasks (database via the Worker)', kind: 'endpoint', url: 'https://tasks.overyondrdev.com/api/ops/health', token: 'TASKS_OPS_HEALTH_TOKEN', launch: 'tasks' },
   // GET /api/ops/health of the Brand Schedule: token-only, one read of `tasks`, { ok, db_ms } only.
   { id: 'deep:schedule', site: 'Brand Schedule (database via the Worker)', kind: 'endpoint', url: 'https://schedule.overyondrdev.com/api/ops/health', token: 'SCHEDULE_OPS_HEALTH_TOKEN', launch: 'schedule' },

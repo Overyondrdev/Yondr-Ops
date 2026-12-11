@@ -30,7 +30,7 @@ export const PORTALS = [
   { id: 'ads', label: 'Ad Campaigns', host: 'ads.overyondrdev.com', binding: 'ROLES_ADS', worker: 'yondr-ad-portal', csrf: ['x-yondr-ads', '1'] },
   { id: 'requests', label: 'Marketing Requests', host: 'requests.overyondrdev.com', binding: 'ROLES_REQUESTS', worker: 'yondr-marketing-requests', csrf: ['x-requested-with', 'mrp'] },
   { id: 'cards', label: 'Christmas Cards', host: 'cards.overyondrdev.com', binding: 'ROLES_CARDS', worker: 'yondr-christmas-cards', csrf: ['x-yondr-cards', '1'] },
-  // Yondr Tasks: app roles (Admin, Owner; no role = workspace roles only). Off until launched (checks.js LAUNCHED).
+  // Yondr Tasks: app roles (Admin, Owner; no role = workspace roles only). Live since 11 Dec 2026 (checks.js LAUNCHED).
   { id: 'tasks', label: 'Yondr Tasks', host: 'tasks.overyondrdev.com', binding: 'ROLES_TASKS', worker: 'yondr-tasks', csrf: ['x-yondr-tasks', '1'], launch: 'tasks' },
 ].filter(isLive);
 const byId = (id) => PORTALS.find((p) => p.id === id) || null;

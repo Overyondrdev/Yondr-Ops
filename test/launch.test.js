@@ -6,18 +6,18 @@ import assert from 'node:assert/strict';
 import { DEEP, EXPECTED_INVENTORY, GATE, GATED_HOSTS, LAUNCHED, WORKERS, isLive } from '../src/checks.js';
 import { PORTALS } from '../src/roles.js';
 
-test('Yondr Tasks: staging is checked; production checks stay off until launched', () => {
-  assert.equal(LAUNCHED.tasks, false, 'flip at "ship it"');
+test('Yondr Tasks: live since 11 Dec 2026, production and staging both checked', () => {
+  assert.equal(LAUNCHED.tasks, true, 'launched 11 Dec 2026');
   assert.equal(LAUNCHED['tasks-staging'], true);
   assert.ok(GATE.some((c) => c.id === 'gate:staging-tasks'));
+  assert.ok(GATE.some((c) => c.id === 'gate:tasks' && new URL(c.url).hostname === 'tasks.overyondrdev.com'));
   const gated = new Set(GATED_HOSTS);
   assert.ok(gated.has('staging-tasks.overyondrdev.com'));
+  assert.ok(gated.has('tasks.overyondrdev.com'), 'listed in the Access Bypass app at launch');
   assert.ok(WORKERS.some((w) => w.worker === 'yondr-tasks-staging' && w.staging));
-  assert.ok(!GATE.some((c) => new URL(c.url).hostname === 'tasks.overyondrdev.com'));
-  assert.ok(!gated.has('tasks.overyondrdev.com'), 'no Access warning for the unlisted production host');
-  assert.ok(!DEEP.checks.some((c) => c.id === 'deep:tasks'));
-  assert.ok(!WORKERS.some((w) => w.worker === 'yondr-tasks'));
-  assert.ok(!PORTALS.some((p) => p.id === 'tasks'));
+  assert.ok(WORKERS.some((w) => w.worker === 'yondr-tasks' && !w.staging));
+  assert.ok(DEEP.checks.some((c) => c.id === 'deep:tasks'));
+  assert.ok(PORTALS.some((p) => p.id === 'tasks'));
   for (const kind of ['workers', 'd1', 'r2']) for (const n of ['yondr-tasks', 'yondr-tasks-staging']) assert.ok(EXPECTED_INVENTORY[kind].includes(n), `${kind} ${n}`);
 });
 
