@@ -300,7 +300,8 @@ h2, h3 { font-weight: 400; color: var(--y-head); }
 .staff-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 28ch; }
 .staff-main { max-width: 1100px; margin: 0 auto; }
 @media (max-width: 560px) { .staff-name { display: none; } }
-/* 16 sections: the sidebar list never squashes, and scrolls when taller than the screen (fitNav() in app.js), in the
+/* 16 sections (and a workaround for a known UI kit bug until its canonical fix lands in overyondr-website-v1
+   scripts/shared): the sidebar list never squashes, and scrolls when taller than the screen (fitNav() in app.js), in the
    icon rail and in the phone drawer too (the kit lets the rail's list overflow for its tooltips). */
 .y-sb-nav > * { flex: none; }
 .y-sb.ops-scroll .y-sb-nav, :root.y-rail .y-sb.ops-scroll .y-sb-nav { overflow-y: auto; overflow-x: hidden; }
