@@ -42,5 +42,13 @@ jobs:
           curl -fsSL "$base/yondr-type.css" -o "$RUNNER_TEMP/yondr-type.css"
           cmp "$RUNNER_TEMP/fonts.js" src/yondr-fonts.js || { echo "src/yondr-fonts.js differs from overyondr-website-v1/scripts/shared/fonts.js"; exit 1; }
           cmp "$RUNNER_TEMP/yondr-type.css" public/yondr-type.css || { echo "public/yondr-type.css differs from overyondr-website-v1/scripts/shared/yondr-type.css"; exit 1; }
+      - name: UI kit copies match overyondr-website-v1 (handbook 13 "UI kit")
+        run: |
+          base=https://raw.githubusercontent.com/Overyondrdev/overyondr-website-v1/main/scripts/shared
+          DIR=public
+          for f in yondr-ui.css yondr-shell.js yondr-avatar.js; do
+            curl -fsSL "$base/$f" -o "$RUNNER_TEMP/$f"
+            cmp "$RUNNER_TEMP/$f" "$DIR/$f" || { echo "$DIR/$f differs from overyondr-website-v1/scripts/shared/$f"; exit 1; }
+          done
 
 # Deploys are run with `npm run deploy` (see README), not by Actions, so no Cloudflare secrets are stored in GitHub.

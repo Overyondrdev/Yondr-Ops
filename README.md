@@ -296,8 +296,18 @@ One email per recipient (nobody sees the others' addresses).
 
 ## Dashboard pages
 
-Left navigation (collapses behind **Menu** on phones). Every page is keyboard operable, works at 375 px and has
-loading, empty and error states.
+The dashboard uses the platform's **UI kit** (owner's decision, 12 Dec 2026; overyondr-website-v1 handbook 13 "UI
+kit"): the warm "A" look and the light collapsible sidebar (`mountSidebar()` in `public/app.js`), grouped as Overview,
+Issues, Status; **Watch** (Sites & checks, Errors, Deploys, Usage); **Fix** (Auto-fixes, Ideas); **Data** (Backups,
+Keys); **People** (People & roles, owners only; People & permissions; Alerts); **System** (Settings, Audit log), with
+counts on Issues (open), Sites & checks (open incidents) and Auto-fixes (waiting for approval), then All portals, Sign
+out and you. `[` folds it to a 64 px icon rail (remembered per person; the list scrolls when taller than the screen);
+on phones it is a drawer behind the menu button. **Staff** (not admins) get the status page as a plain page with the
+same look and no sidebar. Every person shown (People & roles, People & permissions, issue owners, issue and auto-fix
+timelines, the audit log) gets their Google photo, else first and last initials (`YondrAvatar`). `public/yondr-ui.css`,
+`yondr-shell.js` and `yondr-avatar.js` are unchanged copies of overyondr-website-v1 `scripts/shared/` (CI compares
+them byte for byte). Light only for now (`<html data-theme="light">`). Every page is keyboard operable, works at
+375 px and has loading, empty and error states.
 
 **Brief hiccups** (`src/resilience.js`): the dashboard retries a `GET` twice on a network error or 5xx (changes are sent
 once). On the server the role lookup and the public status retry briefly, and a failing schema check is logged and the
@@ -1166,7 +1176,8 @@ Only needed when the main account (or its backups) is unavailable.
 - **Ingest token** compared in constant time; never accepted on the admin API.
 - Dashboard CSP `default-src 'none'`, no inline scripts or styles, `frame-ancestors 'none'`, `noindex`. The one outside
   origin is `https://auth.overyondrdev.com` in `script-src` and `connect-src`: the shared people picker and the
-  directory it reads (`/api/people`, with the visitor's own session).
+  directory it reads (`/api/people`, with the visitor's own session); and `https://lh3.googleusercontent.com` in
+  `img-src` for people's Google photos (UI kit avatars, `referrerpolicy="no-referrer"`).
 - `DEV_EMAIL` is honoured on `localhost` only (`.dev.vars`), never in `wrangler.jsonc` (`npm run check` fails).
 - **Brand type** (Exposure and Milling from 205TF; overyondr-website-v1 handbook 13 "Brand type"): the dashboard and
   `/status` load `/yondr-type.css` first. The font files are licensed, never in this repository (`npm run check` fails

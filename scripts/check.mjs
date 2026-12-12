@@ -102,7 +102,9 @@ for (const f of files.filter((f) => f.startsWith('src/') && f.endsWith('.js') &&
 
 // 5. Text-file content rules. This repository is public: no personal email addresses (tests use fictional people).
 const FICTIONAL = new Set(['you@overyondr.com', 'name@overyondr.com', 'ada.owner@overyondr.com', 'ben.admin@overyondr.com',
-  'cy.staff@overyondr.com', 'dee.new@overyondr.com']);
+  'cy.staff@overyondr.com', 'dee.new@overyondr.com',
+  // the UI kit's examples (public/yondr-avatar.js, an unchanged copy of overyondr-website-v1 scripts/shared)
+  'sam.rivers@overyondr.com']);
 const SQUARESPACE = /(squarespace-cdn\.com|static1\.squarespace\.com|assets\.squarespace\.com|sqspcdn\.com)/;
 const SECRETS = /(hooks\.slack\.com\/services\/T[A-Z0-9]+\/|\bre_[A-Za-z0-9]{20,}|\bghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/;
 for (const f of files.filter((f) => /\.(m?js|json|jsonc|md|html|css|sql|yml|yaml|txt|toml)$|^CODEOWNERS$|\/CODEOWNERS$/.test(f))) {

@@ -1,21 +1,25 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <!-- Yondr Ops dashboard: https://ops.overyondrdev.com. Data from /api (admins only); app code in app.js. -->
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
-    <meta name="theme-color" content="#1c300b" />
+    <meta name="theme-color" content="#FCFDF8" />
     <title>Ops · Yondr</title>
     <link rel="icon" href="/brand/yondr-dark-green.svg" type="image/svg+xml" />
     <!-- Brand type (Exposure + Milling, 205TF): served same-origin by the Worker after the sign-in (src/yondr-fonts.js). -->
     <link rel="preload" href="/fonts/205tf-milling-triplex1mm-98ffbd27.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/205tf-exposure-20-61ae5f52.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/yondr-type.css?v=__HASH__" />
+    <!-- UI kit (handbook 13 "UI kit"): unchanged copies of overyondr-website-v1 scripts/shared/ (CI compares). -->
+    <link rel="stylesheet" href="/yondr-ui.css?v=__HASH__" />
     <link rel="stylesheet" href="/app.css?v=__HASH__" />
   </head>
-  <body>
+  <body class="y-app">
     <div id="app" aria-live="polite"><div class="boot"><img src="/brand/yondr-dark-green.svg" alt="Yondr" width="110" /><div class="spinner"></div></div></div>
+    <script src="/yondr-avatar.js?v=__HASH__" defer></script>
+    <script src="/yondr-shell.js?v=__HASH__" defer></script>
     <script src="/app.js?v=__HASH__" defer></script>
     <!-- Shared Yondr directory picker for person fields (<input data-people>; overyondr-website-v1 docs/PLATFORM.md §8). -->
     <script src="https://auth.overyondrdev.com/people-picker.js" defer></script>

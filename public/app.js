@@ -95,27 +95,104 @@
   // ------------------------------------------------------------- shell
   function go(view) { S.view = view; S.sub = null; history.replaceState(null, '', '#' + view); load().then(function () { var m = document.getElementById('main'); if (m) m.focus(); }); }
   function isStaff() { return S.me && !S.me.role; }
-  function shell(content) {
-    // People & roles is for owners only (the server refuses everyone else too).
-    var items = isStaff() ? [['status', 'Status']] : VIEWS.filter(function (v) { return v[0] !== 'roles' || isOwner(); });
-    var nav = h('nav', { class: 'nav', id: 'nav', 'aria-label': 'Sections' }, items.map(function (v) {
-      return h('a', { href: '#' + v[0], 'aria-current': S.view === v[0] ? 'page' : false, onclick: function (e) { e.preventDefault(); side.classList.remove('open'); menu.setAttribute('aria-expanded', 'false'); go(v[0]); } }, [v[1]]);
-    }));
-    var menu = h('button', { type: 'button', class: 'btn menu', 'aria-expanded': 'false', 'aria-controls': 'nav', onclick: function () {
-      var open = !side.classList.contains('open'); side.classList.toggle('open', open); menu.setAttribute('aria-expanded', String(open));
-    } }, ['Menu']);
-    var side = h('aside', { class: 'side' + (isStaff() ? ' staff' : '') }, [
-      // The Yondr logo goes to the Dev Portal home (all portals); the "Ops" label next to it goes to this tool's home.
-      h('div', { class: 'top' }, [h('div', { class: 'brand' }, [
-        h('a', { class: 'logo', href: 'https://overyondrdev.com/', 'aria-label': 'Yondr Dev Portal \u2014 all portals' }, [h('img', { src: '/brand/yondr-lichen.svg', alt: '' })]),
-        h('a', { class: 'home', href: isStaff() ? '#status' : '#overview', 'aria-label': isStaff() ? 'Ops status' : 'Ops overview', onclick: function (e) { e.preventDefault(); go(isStaff() ? 'status' : 'overview'); } }, ['Ops'])]), isStaff() ? null : menu]),
-      nav, h('div', { class: 'spacer' }),
-      h('div', { class: 'me' }, [h('b', { text: S.me.email }), h('span', { text: S.me.role === 'owner' ? 'Owner' : S.me.role === 'admin' ? 'Admin' : 'Staff' }),
-        h('a', { href: 'https://auth.overyondrdev.com/logout?return=' + encodeURIComponent(location.origin + '/') }, ['Sign out'])]),
+  // The UI kit shell (handbook 13 "UI kit"): admins get the light collapsible sidebar, mounted once; each view then
+  // only replaces <main>. Staff (the status page only) get a plain page with the warm look and no sidebar.
+  var GROUPS = [
+    [null, [['overview', 'home'], ['issues', 'flag'], ['status', 'pulse']]],
+    ['Watch', [['checks', 'shield'], ['errors', 'bell'], ['deploys', 'upload'], ['usage', 'chart']]],
+    ['Fix', [['autofix', 'wrench'], ['ideas', 'sparkle']]],
+    ['Data', [['backups', 'database'], ['keys', 'lock']]],
+    ['People', [['roles', 'users'], ['people', 'eye'], ['alerts', 'bell']]],
+    ['System', [['settings', 'gear'], ['audit', 'list']]],
+  ];
+  var LABEL = {}; VIEWS.forEach(function (v) { LABEL[v[0]] = v[1]; });
+  var SB = null, mainEl = null, sbItems = {};
+  var COUNT_WORDS = { issues: 'open', checks: 'open incidents', autofix: 'waiting for approval' };
+  function signOutUrl() { return 'https://auth.overyondrdev.com/logout?return=' + encodeURIComponent(location.origin + '/'); }
+  // sam.rivers@… -> Sam Rivers when the sign-in has no name (local dev, older sessions).
+  function nameOf(email) { return String(email || '').split('@')[0].split(/[._-]+/).filter(Boolean).map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' '); }
+  function roleName() { return S.me.role === 'owner' ? 'Owner' : S.me.role === 'admin' ? 'Admin' : 'Staff'; }
+  function mountSidebar() {
+    var groups = GROUPS.map(function (g) {
+      // People & roles is for owners only (the server refuses everyone else too).
+      var items = g[1].filter(function (v) { return v[0] !== 'roles' || isOwner(); }).map(function (v) {
+        return (sbItems[v[0]] = { id: v[0], label: LABEL[v[0]], icon: v[1], href: '#' + v[0] });
+      });
+      return { label: g[0], items: items };
+    });
+    var aside = h('aside', { class: 'y-sb', id: 'y-sidebar', 'aria-label': 'Main' });
+    mainEl = h('main', { class: 'main', id: 'main', tabindex: '-1' });
+    var skip = h('a', { class: 'y-skip', href: '#main', onclick: function (e) { e.preventDefault(); mainEl.focus(); } }, ['Skip to content']);
+    app.replaceChildren(skip, h('div', { class: 'y-shell' }, [aside, h('div', { class: 'y-main' }, [mainEl])]));
+    SB = window.YondrShell.mount({
+      tool: 'Ops', home: '#overview', user: S.me.email,
+      logo: { light: '/brand/yondr-dark-green.svg', dark: '/brand/yondr-off-white.svg' },
+      groups: groups,
+      foot: [{ id: 'portals', label: 'All portals', icon: 'grid', href: 'https://overyondrdev.com/' }, { id: 'signout', label: 'Sign out', icon: 'signout', href: signOutUrl() }],
+      me: { email: S.me.email, name: S.me.name || nameOf(S.me.email), role: roleName() },
+      active: S.view,
+      onSelect: function (it, e) { if (it && LABEL[it.id]) { e.preventDefault(); go(it.id); } },
+    });
+    var tool = aside.querySelector('.y-sb-tool');
+    if (tool) tool.addEventListener('click', function (e) { e.preventDefault(); SB.closeDrawer(); go('overview'); });
+    window.YondrAvatar.load().catch(function () {});
+    fitNav();
+    window.addEventListener('resize', fitNav);
+    aside.addEventListener('click', function (e) { if (e.target.closest('.y-sb-toggle')) setTimeout(fitNav, 0); });
+    document.addEventListener('keydown', function (e) { if (e.key === '[') setTimeout(fitNav, 0); });
+    // Counts (open issues, open incidents, fixes waiting for approval) from the Overview's one call.
+    if (S.view !== 'overview') api('overview').then(setCounts).catch(function () {});
+  }
+  // Ops has 16 sections. The kit lets the icon rail's list overflow (for its tooltips); when the list is taller than
+  // the screen it scrolls instead, and each icon gets a native tooltip (title) since the kit's would be clipped.
+  function fitNav() {
+    var sb = document.getElementById('y-sidebar'), nav = sb && sb.querySelector('.y-sb-nav');
+    if (!nav) return;
+    sb.classList.remove('ops-scroll');
+    var tall = nav.scrollHeight > nav.clientHeight + 1;
+    sb.classList.toggle('ops-scroll', tall);
+    nav.querySelectorAll('.y-sb-i').forEach(function (el) {
+      if (tall && document.documentElement.classList.contains('y-rail')) el.title = el.getAttribute('data-y-tip') || ''; else el.removeAttribute('title');
+    });
+  }
+  function setCounts(d) {
+    if (!SB || !d) return;
+    var n = { issues: d.issues && d.issues.total, checks: d.incidents && d.incidents.open, autofix: d.autofix && d.autofix.awaiting ? d.autofix.awaiting.length : null };
+    Object.keys(n).forEach(function (k) {
+      if (!sbItems[k] || n[k] == null) return;
+      sbItems[k].countLabel = n[k] + ' ' + COUNT_WORDS[k];
+      SB.setCount(k, n[k]);
+    });
+  }
+  function staffPage(content) {
+    // The staff status page: a plain page (no sidebar) with the warm look, the logo, you and Sign out.
+    var top = h('header', { class: 'staff-top' }, [
+      h('a', { class: 'y-sb-logo', href: 'https://overyondrdev.com/', 'aria-label': 'Yondr Dev Portal — all portals' }, [h('img', { src: '/brand/yondr-dark-green.svg', alt: '' })]),
+      h('span', { class: 'staff-tool', text: 'Ops' }),
+      h('span', { class: 'staff-me' }, [avatarOf(S.me.email, S.me.name, 'md'), h('span', { class: 'staff-name', text: S.me.name || nameOf(S.me.email) }),
+        h('a', { class: 'y-btn y-btn--sm y-btn--quiet', href: signOutUrl() }, ['Sign out'])]),
     ]);
-    var skip = h('a', { class: 'skip', href: '#main', onclick: function (e) { e.preventDefault(); document.getElementById('main').focus(); } }, ['Skip to content']);
-    var main = h('main', { class: 'main', id: 'main', tabindex: '-1' }, [content]);
-    app.replaceChildren(skip, h('div', { class: 'app' }, [side, main]));
+    var main = h('main', { class: 'main staff-main', id: 'main', tabindex: '-1' }, [content]);
+    var skip = h('a', { class: 'y-skip', href: '#main', onclick: function (e) { e.preventDefault(); main.focus(); } }, ['Skip to content']);
+    app.replaceChildren(skip, h('div', { class: 'staff' }, [top, main]));
+    window.YondrAvatar.load().catch(function () {});
+  }
+  function shell(content) {
+    if (isStaff()) return staffPage(content);
+    if (!SB) mountSidebar();
+    else SB.setActive(S.view === 'incidents' ? 'checks' : S.view);
+    mainEl.replaceChildren(content);
+  }
+  // Google photo, else first and last initials (UI kit yondr-avatar.js). Only for real people (an email address).
+  function avatarOf(email, name, size) {
+    if (!email || String(email).indexOf('@') < 0 || !window.YondrAvatar) return null;
+    var el = window.YondrAvatar.el(email, { name: name || '', size: size || 'sm' });
+    el.title = email;
+    return el;
+  }
+  // A person: avatar, name (or email) and, under a name, the email.
+  function personCell(email, name, extra) {
+    return h('span', { class: 'pcell' }, [avatarOf(email, name, 'md'), h('span', {}, [name || email, name ? h('span', { class: 'small muted pmail', text: email }) : null].concat(extra || []))]);
   }
   function head(title, sub, actions) {
     return h('div', { class: 'page-head' }, [h('div', {}, [h('h1', { text: title }), sub ? h('p', { text: sub }) : null]), actions ? h('div', { class: 'inline' }, actions) : null]);
@@ -326,7 +403,7 @@
         : h('div', { class: 'empty', text: 'No backups yet.' }),
       h('h2', { class: 'group', text: 'Restoring' }),
       h('div', { class: 'card' }, [h('p', { text: 'A backup is a gzip\'d SQL file. To restore, a developer unzips it and loads it into an EMPTY database (never over live data without the owner\'s say-so):' }),
-        h('pre', { class: 'code', text: 'gunzip yondr-feedback-2026-11-27.sql.gz\nnpx wrangler d1 create yondr-feedback-restore\nnpx wrangler d1 execute yondr-feedback-restore --remote --file=yondr-feedback-2026-11-27.sql' }),
+        h('pre', { class: 'code', tabindex: '0', text: 'gunzip yondr-feedback-2026-11-27.sql.gz\nnpx wrangler d1 create yondr-feedback-restore\nnpx wrangler d1 execute yondr-feedback-restore --remote --file=yondr-feedback-2026-11-27.sql' }),
         h('p', { class: 'small muted', text: 'Full procedure, including swapping a restored database in: README "Restore".' })])]);
   }
 
@@ -357,7 +434,7 @@
       var fp = Array.from(new Uint8Array(dg)).slice(0, 8).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
       var old = where.querySelector('.offsite-key'); if (old) old.remove();
       where.appendChild(h('div', { class: 'offsite-key' }, [
-        h('p', {}, [h('b', { text: 'Your new key (shown once; Ops does not keep it):' })]), h('pre', { class: 'code', text: b64 }),
+        h('p', {}, [h('b', { text: 'Your new key (shown once; Ops does not keep it):' })]), h('pre', { class: 'code', tabindex: '0', text: b64 }),
         h('p', { class: 'small', text: 'Fingerprint: ' + fp + '. 1) Save the key in your password manager or another safe place OUTSIDE Cloudflare: if the Cloudflare account were lost, only that copy can decrypt the offsite backups. 2) Paste it into Cloudflare → Workers → yondr-ops → Settings → Variables and Secrets → OFFSITE_BACKUP_KEY (type Secret). 3) Reload this page: the fingerprint shown above must match.' })]));
     });
   }
@@ -495,7 +572,7 @@
         classifyButtons(a),
         canRevert ? h('p', {}, [btn('Revert this fix', function () { revertDialog(a); }, 'danger')]) : null,
         h('h3', { class: 'group', text: 'Timeline (audit log)' }),
-        h('ol', { class: 'timeline' }, a.events.map(function (e) { return h('li', {}, [h('div', {}, [h('div', { text: e.message }), h('div', { class: 'who', text: when(e.created_at) + ' · ' + e.actor + (e.status ? ' · ' + (AF_STATUS[e.status] || e.status) : '') })])]); })),
+        h('ol', { class: 'timeline' }, a.events.map(function (e) { return h('li', {}, [h('div', {}, [h('div', { text: e.message }), h('div', { class: 'who' }, [avatarOf(e.actor, null, 'xs'), when(e.created_at) + ' · ' + e.actor + (e.status ? ' · ' + (AF_STATUS[e.status] || e.status) : '')])])]); })),
       ]);
       openDrawer('#' + a.id + ' ' + a.title, content);
       if (approval) api('autofix/' + id + '/approval').then(function (d) { fillApproval(approval, a, d); })
@@ -757,7 +834,7 @@
       return h('button', { type: 'button', class: 'row click', onclick: function () { openIssue(i.id); } }, [
         h('span', { class: 'dot ' + (i.status === 'resolved' || i.status === 'wont_fix' ? 'grey' : i.priority === 'critical' || i.priority === 'high' ? 'red' : 'amber'), 'aria-hidden': 'true' }),
         h('div', {}, [h('div', { class: 't' }, ['#' + i.id + ' ' + i.title, ' ', prioPill(i.priority)]),
-          h('div', { class: 'm' }, [h('span', { text: SOURCES[i.source] || i.source }), i.site ? h('span', { text: i.site }) : null, h('span', { text: i.assignee_email ? 'Assigned to ' + i.assignee_email : 'Not assigned' }),
+          h('div', { class: 'm' }, [h('span', { text: SOURCES[i.source] || i.source }), i.site ? h('span', { text: i.site }) : null, i.assignee_email ? h('span', { class: 'pinline' }, [avatarOf(i.assignee_email, null, 'xs'), 'Assigned to ' + i.assignee_email]) : h('span', { text: 'Not assigned' }),
             i.due_at ? h('span', { text: 'Due ' + i.due_at }) : null, h('span', { text: 'Updated ' + ago(i.updated_at) })])]),
         h('div', { class: 'act' }, [issuePill(i.status)])]);
     });
@@ -817,7 +894,7 @@
       field('i-who', 'Assignee', who, 'Type a name to pick someone from the Yondr directory. They get an email.'),
       h('div', {}, [btn('Save changes', save, 'primary')]),
       h('h3', { class: 'group', text: 'Timeline' }),
-      h('ol', { class: 'timeline' }, i.events.map(function (e) { return h('li', {}, [h('div', {}, [h('div', { class: e.kind === 'comment' ? 'comment' : '', text: e.message }), h('div', { class: 'who', text: when(e.created_at) + ' · ' + e.actor + ' · ' + e.kind })])]); })),
+      h('ol', { class: 'timeline' }, i.events.map(function (e) { return h('li', {}, [h('div', {}, [h('div', { class: e.kind === 'comment' ? 'comment' : '', text: e.message }), h('div', { class: 'who' }, [avatarOf(e.actor, null, 'xs'), when(e.created_at) + ' · ' + e.actor + ' · ' + e.kind])])]); })),
       field('i-comment', 'Add a comment', comment), h('div', {}, [btn('Comment', addComment)]),
     ]);
     openDrawer('#' + i.id + ' ' + i.title, content);
@@ -939,7 +1016,7 @@
       h('p', { class: 'small muted', text: 'Admins can use Ops and the feedback admin; owners can also change Settings, approve spend, roll back and manage owners. Changes are made by the feedback tool with your own sign-in, so its rules apply (only owners change owners; nobody removes themselves). Logged in the audit log.' })]);
     var adminRows = fbAdmins.map(function (p) {
       var isOwnerRow = p.roles.feedback === 'owner';
-      return h('tr', {}, [h('th', { scope: 'row' }, [p.name || p.email, p.name ? h('div', { class: 'small muted', text: p.email }) : null]),
+      return h('tr', {}, [h('th', { scope: 'row' }, [personCell(p.email, p.name)]),
         h('td', {}, [pill(isOwnerRow ? 'Owner' : 'Admin', isOwnerRow ? 'st-ok' : 'st-neutral')]), h('td', { text: p.last_seen_any ? ago(p.last_seen_any) : 'never' }),
         h('td', {}, [h('div', { class: 'act' }, [
           isOwner() && p.email !== S.me.email ? btn(isOwnerRow ? 'Make admin' : 'Make owner', function () { changeRole(p.email, isOwnerRow ? 'admin' : 'owner'); }) : null,
@@ -947,12 +1024,12 @@
     });
     var tools = d.tools;
     var all = d.people.map(function (p) {
-      return h('tr', {}, [h('th', { scope: 'row' }, [h('button', { type: 'button', class: 'linkish', onclick: function () { openPerson2(p); } }, [p.name || p.email]), p.name ? h('div', { class: 'small muted', text: p.email }) : null]),
+      return h('tr', {}, [h('th', { scope: 'row' }, [h('span', { class: 'pcell' }, [avatarOf(p.email, p.name, 'md'), h('span', {}, [h('button', { type: 'button', class: 'linkish', onclick: function () { openPerson2(p); } }, [p.name || p.email]), p.name ? h('span', { class: 'small muted pmail', text: p.email }) : null])])]),
         h('td', { text: roleText(p.roles.feedback) }), h('td', { text: roleText(p.roles.ads) }), h('td', { text: roleText(p.roles.requests) }),
         h('td', { text: p.alerts ? 'yes' : '—' }), h('td', { text: p.last_seen_any ? ago(p.last_seen_any) : 'never' })]);
     });
     var review = d.review.map(function (p) {
-      return h('tr', {}, [h('th', { scope: 'row', text: p.name || p.email }), h('td', { text: Object.keys(p.roles).map(function (k) { return (tools[k] ? tools[k].label : k) + ': ' + p.roles[k]; }).join('; ') }),
+      return h('tr', {}, [h('th', { scope: 'row' }, [personCell(p.email, p.name)]), h('td', { text: Object.keys(p.roles).map(function (k) { return (tools[k] ? tools[k].label : k) + ': ' + p.roles[k]; }).join('; ') }),
         h('td', { text: p.last_seen ? when(p.last_seen) : 'never' }), h('td', {}, [p.stale ? pill('Not seen for ' + d.stale_days + '+ days', 'st-fail') : pill('Active', 'st-ok')])]);
     });
     var srcNote = [!d.sources.ads ? 'ad library' : null, !d.sources.requests ? 'marketing requests' : null].filter(Boolean);
@@ -1050,7 +1127,7 @@
   }
   function roleRow(p, shown) {
     var mine = p.email === S.me.email;
-    return h('tr', {}, [h('th', { scope: 'row' }, [p.name || p.email, p.name ? h('div', { class: 'small muted', text: p.email }) : null, p.title ? h('div', { class: 'small muted', text: p.title }) : null])]
+    return h('tr', {}, [h('th', { scope: 'row' }, [personCell(p.email, p.name, p.title ? [h('span', { class: 'small muted pmail', text: p.title })] : [])])]
       .concat(shown.map(function (portal) { return h('td', {}, [roleCell(p, portal, mine)]); })));
   }
   function roleLabel(portal, id) {
@@ -1132,7 +1209,7 @@
     var action = select([['', 'Everything'], ['permission', 'Permissions'], ['issue', 'Issues'], ['deploy', 'Rollbacks'], ['key', 'Keys'], ['settings', 'Settings'], ['autofix', 'Auto-fix'], ['backup', 'Backups'], ['drill', 'Restore drills'], ['person', 'Alert people'], ['check', 'Mutes']], S.auditAction || '');
     var form = h('form', { class: 'card filters', 'aria-label': 'Filter the audit log', onsubmit: function (e) { e.preventDefault(); S.auditActor = actor.value.trim(); S.auditAction = action.value; load(); } },
       [h('div', { class: 'inline' }, [field('a-actor', 'Who', actor), field('a-action', 'What', action), h('button', { type: 'submit', class: 'btn' }, ['Filter'])])]);
-    var rows = d.audit.map(function (a) { return h('tr', {}, [h('td', { text: when(a.created_at) }), h('td', { text: a.actor }), h('td', { text: a.action }), h('td', { class: 'small code-text', text: a.detail === '{}' ? '' : a.detail })]); });
+    var rows = d.audit.map(function (a) { return h('tr', {}, [h('td', { text: when(a.created_at) }), h('td', {}, [a.actor && a.actor.indexOf('@') > 0 ? personCell(a.actor) : a.actor]), h('td', { text: a.action }), h('td', { class: 'small code-text', text: a.detail === '{}' ? '' : a.detail })]); });
     return h('div', {}, [head('Audit log', 'Every change made in Ops: settings, permissions, rollbacks, keys, issues, mutes, downloads. Auto-fix steps have their own timeline.'), form,
       rows.length ? table(['When', 'Who', 'What', 'Details'], rows) : empty('Nothing logged yet.')]);
   }
@@ -1294,7 +1371,7 @@
   // ------------------------------------------------------------- loading
   function qs(o) { var k = Object.keys(o).filter(function (x) { return o[x]; }); return k.length ? '?' + k.map(function (x) { return x + '=' + encodeURIComponent(o[x]); }).join('&') : ''; }
   var LOADERS = {
-    overview: function () { return api('overview').then(viewOverview); },
+    overview: function () { return api('overview').then(function (d) { setCounts(d); return viewOverview(d); }); },
     issues: function () { return api('issues' + qs(S.issueFilter)).then(viewIssues); },
     status: function () { return api('status/public').then(viewStatus); },
     checks: function () { return api('status').then(viewChecks); },
