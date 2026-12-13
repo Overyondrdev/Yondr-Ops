@@ -125,7 +125,7 @@
     var skip = h('a', { class: 'y-skip', href: '#main', onclick: function (e) { e.preventDefault(); mainEl.focus(); } }, ['Skip to content']);
     app.replaceChildren(skip, h('div', { class: 'y-shell' }, [aside, h('div', { class: 'y-main' }, [mainEl])]));
     SB = window.YondrShell.mount({
-      tool: 'Ops', home: '#overview', user: S.me.email,
+      tool: 'Ops', toolIcon: 'ops', home: '#overview', user: S.me.email,
       logo: { light: '/brand/yondr-dark-green.svg', dark: '/brand/yondr-off-white.svg' },
       groups: groups,
       foot: [{ id: 'portals', label: 'All portals', icon: 'grid', href: 'https://overyondrdev.com/' }, { id: 'signout', label: 'Sign out', icon: 'signout', href: signOutUrl() }],
@@ -144,13 +144,14 @@
     if (S.view !== 'overview') api('overview').then(setCounts).catch(function () {});
   }
   // Ops has 16 sections. The kit lets the icon rail's list overflow (for its tooltips); when the list is taller than
-  // the screen it scrolls instead, and each icon gets a native tooltip (title) since the kit's would be clipped.
+  // the screen the kit's .y-sb-scroll makes it scroll instead (its tooltips switch off there), and each icon gets a
+  // native tooltip (title). The phone drawer always scrolls (the kit).
   function fitNav() {
     var sb = document.getElementById('y-sidebar'), nav = sb && sb.querySelector('.y-sb-nav');
     if (!nav) return;
-    sb.classList.remove('ops-scroll');
+    sb.classList.remove('y-sb-scroll');
     var tall = nav.scrollHeight > nav.clientHeight + 1;
-    sb.classList.toggle('ops-scroll', tall);
+    sb.classList.toggle('y-sb-scroll', tall);
     nav.querySelectorAll('.y-sb-i').forEach(function (el) {
       if (tall && document.documentElement.classList.contains('y-rail')) el.title = el.getAttribute('data-y-tip') || ''; else el.removeAttribute('title');
     });

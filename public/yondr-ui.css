@@ -107,6 +107,8 @@
 .y-sb-logo img { display: block; width: 78px; height: auto; }
 .y-sb-tool { font: var(--y-w) 11px/1.2 var(--y-font); letter-spacing: .12em; text-transform: uppercase; color: var(--y-sub); padding-left: 10px;
   border-left: 1px solid var(--y-rule); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.y-sb-tool--ic { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.y-sb-tool--ic > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .y-sb-close { display: none; }
 .y-sb-search { display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 12px; border: 0; border-radius: var(--y-r-control);
   background: var(--y-field); box-shadow: inset 0 0 0 1px var(--y-side-line); color: var(--y-sub); font: var(--y-w) 14px/1 var(--y-font); text-decoration: none; cursor: pointer; text-align: left; }
@@ -116,6 +118,7 @@
   background: var(--y-accent); color: var(--y-on-accent); font: var(--y-w) 14.5px/1 var(--y-font); text-decoration: none; cursor: pointer; white-space: nowrap; }
 .y-sb-action:hover { background: var(--y-accent-hover); }
 .y-sb-nav { display: flex; flex-direction: column; gap: 2px; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; margin: 0 -4px; padding: 0 4px; }
+.y-sb-nav > * { flex: none; } /* items and group labels keep their height; a long list scrolls, never squashes */
 .y-sb-h { margin: 0; padding: 18px 12px 8px; font: var(--y-w) 11px/1 var(--y-font); letter-spacing: .12em; text-transform: uppercase; color: var(--y-sub); white-space: nowrap; }
 .y-sb-i { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 38px; padding: 0 12px; border: 0; border-radius: var(--y-r-control);
   background: transparent; color: var(--y-ink); font: var(--y-w) 14.5px/1.2 var(--y-font); text-decoration: none; text-align: left; white-space: nowrap; cursor: pointer; }
@@ -151,6 +154,10 @@ a.y-sb-me:hover { background: var(--y-mist); }
 :root.y-rail .y-sb-action { width: 40px; align-self: center; padding: 0; }
 :root.y-rail .y-sb-h { height: 1px; margin: 10px 8px; padding: 0; background: var(--y-side-line); font-size: 0; color: transparent; overflow: hidden; }
 :root.y-rail .y-sb-nav { overflow: visible; }
+/* A rail list taller than the screen: the app adds .y-sb-scroll to the sidebar (it measures the list); the list scrolls
+   and the kit's tooltips, which would be clipped, give way to the items' native title. */
+:root.y-rail .y-sb.y-sb-scroll .y-sb-nav { overflow-x: hidden; overflow-y: auto; }
+:root.y-rail .y-sb.y-sb-scroll [data-y-tip]::after, :root.y-rail .y-sb.y-sb-scroll [data-y-tip]::before { display: none; }
 :root.y-rail .y-sb { overflow: visible; }
 :root.y-rail .y-sb-cnt { position: absolute; top: 5px; right: 9px; min-width: 9px; width: 9px; height: 9px; padding: 0; font-size: 0; color: transparent;
   background: var(--y-lichen); box-shadow: 0 0 0 2px var(--y-side); }
@@ -182,7 +189,9 @@ a.y-sb-me:hover { background: var(--y-mist); }
   :root.y-rail .y-sb-logo img { width: 78px; margin: 0; }
   :root.y-rail .y-sb-search, :root.y-rail .y-sb-i, :root.y-rail .y-sb-me { justify-content: flex-start; padding: 0 12px; gap: 12px; }
   :root.y-rail .y-sb-action { width: auto; align-self: stretch; padding: 0 14px; }
-  :root.y-rail .y-sb-h { height: auto; margin: 0; padding: 18px 12px 8px; background: none; font-size: 11px; color: var(--y-sub); }
+  /* The drawer is always the full list, whatever the saved rail choice: the list scrolls and the group labels show. */
+  :root.y-rail .y-sb-nav { overflow-x: hidden; overflow-y: auto; }
+  :root.y-rail .y-sb-h { height: auto; margin: 0; padding: 18px 12px 8px; overflow: visible; background: none; font-size: 11px; color: var(--y-sub); }
   :root.y-rail .y-sb-cnt { position: static; width: auto; min-width: 22px; height: 20px; padding: 0 6px; font-size: 11.5px; color: var(--y-forest); box-shadow: none; }
   :root.y-rail .y-sb [data-y-tip]::after, :root.y-rail .y-sb [data-y-tip]::before { display: none; }
   .y-sb-close { display: inline-grid; place-items: center; margin-left: auto; width: 36px; height: 36px; border-radius: var(--y-r-pill); border: 1.5px solid var(--y-rule);
