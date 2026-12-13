@@ -5,6 +5,7 @@
    Source of truth: overyondr-website-v1/scripts/shared/yondr-tour.css. Keep copies identical (each tool's CI compares). */
 .yt-root {
   --yt-line: light-dark(#1C300B, #E6E8DE);
+  --yt-halo: light-dark(rgb(255 255 255 / .92), rgb(20 22 18 / .9)); /* keeps the outline visible on dark surfaces too */
   --yt-glow: light-dark(rgb(28 48 11 / .16), rgb(230 232 222 / .18));
   --yt-dim: light-dark(rgb(28 48 11 / .34), rgb(0 0 0 / .6));
   --yt-card: light-dark(#FFFFFF, #1B1E18);
@@ -22,7 +23,7 @@
 .yt-root.yt-nospot .yt-block { background: var(--yt-dim); }
 .yt-root.yt-wait .yt-block, .yt-root.yt-wait .yt-card { cursor: progress; }
 .yt-ring { position: fixed; left: var(--yt-rx, 0); top: var(--yt-ry, 0); width: var(--yt-rw, 0); height: var(--yt-rh, 0); border-radius: 12px;
-  box-shadow: 0 0 0 2px var(--yt-line), 0 0 0 7px var(--yt-glow), 0 0 0 200vmax var(--yt-dim); pointer-events: none; }
+  box-shadow: 0 0 0 2px var(--yt-line), 0 0 0 4px var(--yt-halo), 0 0 0 9px var(--yt-glow), 0 0 0 200vmax var(--yt-dim); pointer-events: none; }
 .yt-ring[hidden] { display: none; }
 
 .yt-card { position: fixed; left: var(--yt-cx, 16px); top: var(--yt-cy, 16px); width: min(320px, calc(100vw - 32px)); box-sizing: border-box; padding: 16px 18px 14px;
