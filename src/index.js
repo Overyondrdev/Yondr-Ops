@@ -41,8 +41,9 @@ const AUTOFIX_CRON = '2-59/5 * * * *';
 const PUBLIC_FILE = /^\/(robots\.txt|brand\/[\w./-]+)$/;
 // auth.overyondrdev.com: the shared people picker (script) and the directory it reads (/api/people, with credentials).
 const PEOPLE = 'https://auth.overyondrdev.com';
-// The dashboard's files, served after the sign-in: its app, the brand type and the UI kit (handbook 13 "UI kit").
-const APP_FILES = ['/app.js', '/app.css', '/yondr-type.css', '/yondr-ui.css', '/yondr-shell.js', '/yondr-avatar.js'];
+// The dashboard's files, served after the sign-in: its app, the brand type and the UI kit with the portal icon map
+// (handbook 13 "UI kit", "Portal icons").
+const APP_FILES = ['/app.js', '/app.css', '/yondr-type.css', '/yondr-ui.css', '/yondr-shell.js', '/yondr-avatar.js', '/yondr-icons.js', '/yondr-icons.css'];
 const CSP = `default-src 'none'; script-src 'self' ${PEOPLE}; style-src 'self'; img-src 'self' data: https://lh3.googleusercontent.com; font-src 'self'; connect-src 'self' ${PEOPLE}; ` +
   "base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 

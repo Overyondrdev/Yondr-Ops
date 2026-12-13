@@ -7,6 +7,7 @@
 //   <script src="/yondr-shell.js"></script>
 //   const shell = YondrShell.mount({
 //     tool: 'Requests', home: '/', logo: { light: '/brand/yondr-dark-green.svg', dark: '/brand/yondr-off-white.svg' },
+//     toolIcon: 'requests',                                                 // the portal's icon tile beside its name (needs yondr-icons.js)
 //     search: { label: 'Search', kbd: '/', onClick: openSearch },          // or href
 //     action: { label: 'New request', icon: 'plus', href: '/new' },        // the one solid Dark Green button
 //     groups: [{ items: [{ id: 'home', label: 'Home', icon: 'home', href: '/' },
@@ -110,6 +111,13 @@
     return KEY + h.toString(36);
   }
 
+  /** The tool's name in the sidebar header and the phone menu bar, with its portal icon tile when yondr-icons.js is loaded. */
+  function toolHTML(c, home) {
+    const I = root.YondrIcons;
+    const tile = c.toolIcon && I && typeof I.tile === 'function' ? I.tile(String(c.toolIcon), { size: 'xs' }) : '';
+    return tile ? `<a class="y-sb-tool y-sb-tool--ic" href="${esc(home)}">${tile}<span>${esc(c.tool)}</span></a>` : `<a class="y-sb-tool" href="${esc(home)}">${esc(c.tool)}</a>`;
+  }
+
   function itemHTML(it, active) {
     const on = it.id != null && String(it.id) === String(active);
     const count = it.count != null && it.count !== '' && Number(it.count) !== 0 ? String(it.count) : '';
@@ -133,7 +141,7 @@
     const home = safeHref(c.home || '/') || '/';
     const imgs = (logo.light ? `<img class="y-light-only" src="${esc(safeHref(logo.light))}" alt="">` : '') + (logo.dark ? `<img class="y-dark-only" src="${esc(safeHref(logo.dark))}" alt="">` : '');
     let h = `<div class="y-sb-top"><a class="y-sb-logo" href="${esc(safeHref(c.portalHome || 'https://overyondrdev.com/'))}" aria-label="Yondr Dev Portal — all portals">${imgs}</a>`;
-    if (c.tool) h += `<a class="y-sb-tool" href="${esc(home)}">${esc(c.tool)}</a>`;
+    if (c.tool) h += toolHTML(c, home);
     h += `<button type="button" class="y-sb-close" aria-label="Close menu">${icon('x', 'y-i--sm')}</button></div>`;
     if (c.search) {
       const s = c.search, href = safeHref(s.href);
@@ -173,7 +181,7 @@
     const imgs = (logo.light ? `<img class="y-light-only" src="${esc(safeHref(logo.light))}" alt="">` : '') + (logo.dark ? `<img class="y-dark-only" src="${esc(safeHref(logo.dark))}" alt="">` : '');
     return `<button type="button" class="y-btn y-btn--icon y-btn--sm y-mbar-menu" aria-controls="${esc(c.id || 'y-sidebar')}" aria-expanded="false" aria-label="Menu">${icon('menu', 'y-i--sm')}</button>` +
       `<a class="y-sb-logo" href="${esc(safeHref(c.portalHome || 'https://overyondrdev.com/'))}" aria-label="Yondr Dev Portal — all portals">${imgs}</a>` +
-      (c.tool ? `<a class="y-sb-tool" href="${esc(safeHref(c.home || '/') || '/')}">${esc(c.tool)}</a>` : '') + '<div class="y-mbar-end"></div>';
+      (c.tool ? toolHTML(c, safeHref(c.home || '/') || '/') : '') + '<div class="y-mbar-end"></div>';
   }
 
   // ---------------------------------------------------------------- browser behaviour

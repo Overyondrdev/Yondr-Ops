@@ -1,0 +1,24 @@
+/* Yondr UI kit: portal icon tiles (pairs with yondr-icons.js, same folder; handbook 13 "Portal icons"). A rounded square
+   on the portal's brand tint; the glyph and its pin take the tile's colours. Sizes: xs 24, sm 28, md 40, lg 52 px.
+   Source of truth: overyondr-website-v1/scripts/shared/yondr-icons.css. Keep copies identical. */
+.y-pic { flex: none; display: block; }
+.y-pic .pin { fill: var(--y-pin, currentColor); }
+.y-ptile { display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 11px; background: #E7ECDF; color: #1C300B; }
+.y-ptile .y-pic { width: 55%; height: 55%; }
+.y-ptile--xs { width: 24px; height: 24px; border-radius: 7px; }
+.y-ptile--xs .y-pic { width: 66%; height: 66%; }
+.y-ptile--sm { width: 28px; height: 28px; border-radius: 8px; }
+.y-ptile--sm .y-pic { width: 64%; height: 64%; }
+.y-ptile--lg { width: 52px; height: 52px; border-radius: 15px; }
+.y-ptile .y-pic--art { width: 74%; height: 74%; }
+.y-ptile[data-p=home] { background: #F4F9D1; color: #1C300B; --y-pin: #1C300B; box-shadow: inset 0 0 0 1px #DCE3CD, inset 0 1px 0 rgb(255 255 255 / .35), inset 0 -1px 0 rgb(28 48 11 / .08); }
+.y-ptile[data-p=requests] { background: #D3DACB; color: #1C300B; --y-pin: #4F6B35; box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .12); }
+.y-ptile[data-p=tasks] { background: #1C300B; color: #DAFF6B; --y-pin: #DAFF6B; box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .12); }
+.y-ptile[data-p=library] { background: #9DAE7E; color: #1C300B; --y-pin: #F4F9D1; box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .12); }
+.y-ptile[data-p=ads] { background: #DAFF6B; color: #1C300B; --y-pin: #4F6B35; box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .12); }
+.y-ptile[data-p=website] { background: #E7ECDF; color: #1C300B; --y-pin: #4F6B35; box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .12); }
+.y-ptile[data-p=feedback] { background: #F4F9D1; color: #1C300B; --y-pin: #4F6B35; box-shadow: inset 0 0 0 1px #DCE3CD, inset 0 1px 0 rgb(255 255 255 / .35), inset 0 -1px 0 rgb(28 48 11 / .08); }
+.y-ptile[data-p=schedule] { background: #4F6B35; color: #F4F9D1; --y-pin: #DAFF6B; box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .12); }
+.y-ptile[data-p=cards] { background: #D3D6C8; color: #1C300B; --y-pin: #4F6B35; box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .12); }
+.y-ptile[data-p=status] { background: #FFFFFF; color: #1C300B; --y-pin: #4F6B35; box-shadow: inset 0 0 0 1px #DCE3CD, inset 0 1px 0 rgb(255 255 255 / .35), inset 0 -1px 0 rgb(28 48 11 / .08); }
+.y-ptile[data-p=ops] { background: #2A4216; color: #DAFF6B; --y-pin: #DAFF6B; box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .12); }
