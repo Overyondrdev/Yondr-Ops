@@ -393,6 +393,8 @@
     doc.addEventListener('drop', onDragEnd, true);
     for (const m of [phone, narrow]) if (m.addEventListener) m.addEventListener('change', onMedia);
     paint();
+    // Motion only from the second frame: the state read at load (pinned or the rail) never animates in.
+    if (root.requestAnimationFrame) root.requestAnimationFrame(() => root.requestAnimationFrame(() => html.classList.add('y-shell-ready')));
     return {
       pin, isPinned: () => pinned, peek: setPeek, isPeeking: () => peeking,
       setRailOnly(v) { railOnlyApi = !!v; paint(); },
@@ -415,7 +417,7 @@
         doc.removeEventListener('dragend', onDragEnd, true);
         doc.removeEventListener('drop', onDragEnd, true);
         for (const m of [phone, narrow]) if (m.removeEventListener) m.removeEventListener('change', onMedia);
-        html.classList.remove('y-rail', 'y-docked', 'y-peek', 'y-rail-only', 'y-drawer-open');
+        html.classList.remove('y-rail', 'y-docked', 'y-peek', 'y-rail-only', 'y-drawer-open', 'y-shell-ready');
       },
     };
   }

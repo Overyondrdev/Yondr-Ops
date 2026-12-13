@@ -213,9 +213,11 @@ a.y-sb-me:hover { background: var(--y-mist); }
 }
 @media (prefers-reduced-motion: no-preference) {
   /* the phone drawer slides; on desktop the peek widens in 180 ms, ease-out */
-  .y-sb { transition: transform .25s var(--y-ease), visibility 0s linear .25s, width .18s cubic-bezier(.2, .7, .2, 1), box-shadow .18s cubic-bezier(.2, .7, .2, 1); }
+  .y-sb { transition: transform .25s var(--y-ease), visibility 0s linear .25s; }
+  :root.y-shell-ready .y-sb { transition: transform .25s var(--y-ease), visibility 0s linear .25s, width .18s cubic-bezier(.2, .7, .2, 1), box-shadow .18s cubic-bezier(.2, .7, .2, 1); }
   :root.y-drawer-open .y-sb { transition: transform .25s var(--y-ease), visibility 0s; }  /* visible at once, so focus can move in */
-  .y-shell { transition: grid-template-columns var(--y-speed) var(--y-ease); }
+  /* only once the shell is wired (yondr-shell.js adds y-shell-ready after the first frame): nothing slides on load */
+  :root.y-shell-ready .y-shell { transition: grid-template-columns var(--y-speed) var(--y-ease); }
 }
 
 /* ------------------------------------------------------------------ header band (Mist or warm tones) */
