@@ -109,6 +109,10 @@
   border-left: 1px solid var(--y-rule); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .y-sb-tool--ic { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .y-sb-tool--ic > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The open sidebar's header: the tool's name in its own case at 13 px (no eyebrow caps), so "Requests" or "Ad library"
+   fits beside the logo; a longer name wraps to a second line rather than being cut. The phone menu bar keeps the caps. */
+.y-sb .y-sb-tool { min-width: 0; font-size: 13px; line-height: 1.2; letter-spacing: 0; text-transform: none; white-space: normal; overflow-wrap: break-word; }
+.y-sb .y-sb-tool:not(.y-sb-tool--ic), .y-sb .y-sb-tool--ic > span:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .y-sb-close { display: none; }
 .y-sb-search { display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 12px; border: 0; border-radius: var(--y-r-control);
   background: var(--y-field); box-shadow: inset 0 0 0 1px var(--y-side-line); color: var(--y-sub); font: var(--y-w) 14px/1 var(--y-font); text-decoration: none; cursor: pointer; text-align: left; }
