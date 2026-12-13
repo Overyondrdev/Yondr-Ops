@@ -159,13 +159,15 @@
     const imgs = (logo.light ? `<img class="y-light-only" src="${esc(safeHref(logo.light))}" alt="">` : '') + (logo.dark ? `<img class="y-dark-only" src="${esc(safeHref(logo.dark))}" alt="">` : '');
     let h = `<div class="y-sb-top"><a class="y-sb-logo" href="${esc(safeHref(c.portalHome || 'https://overyondrdev.com/'))}" aria-label="Yondr Dev Portal — all portals">${imgs}</a>`;
     if (c.tool) h += toolHTML(c, home);
-    h += `<button type="button" class="y-sb-pin" aria-controls="${esc(c.id || 'y-sidebar')}" aria-pressed="${state && state.pinned ? 'true' : 'false'}" aria-label="Keep the sidebar open" title="Keep the sidebar open ( [ )">${icon('pin', 'y-i--sm')}</button>`;
+    // The pin sits beside the search box (or at the end of the top row without one), so the tool name keeps its room.
+    const pin = `<button type="button" class="y-sb-pin" aria-controls="${esc(c.id || 'y-sidebar')}" aria-pressed="${state && state.pinned ? 'true' : 'false'}" aria-label="Keep the sidebar open" title="Keep the sidebar open ( [ )">${icon('pin', 'y-i--sm')}</button>`;
+    if (!c.search) h += pin;
     h += `<button type="button" class="y-sb-close" aria-label="Close menu">${icon('x', 'y-i--sm')}</button></div>`;
     if (c.search) {
       const s = c.search, href = safeHref(s.href);
       const inner = `${icon('search', 'y-i--sm')}<span class="y-sb-lb">${esc(s.label || 'Search')}</span>${s.kbd ? `<span class="y-kbd" aria-hidden="true">${esc(s.kbd)}</span>` : ''}`;
       const a = `class="y-sb-search" data-y-id="search" data-y-tip="${esc(s.label || 'Search')}"`;
-      h += href ? `<a ${a} href="${esc(href)}">${inner}</a>` : `<button type="button" ${a}>${inner}</button>`;
+      h += `<div class="y-sb-row">${href ? `<a ${a} href="${esc(href)}">${inner}</a>` : `<button type="button" ${a}>${inner}</button>`}${pin}</div>`;
     }
     if (c.action) {
       const a = c.action, href = safeHref(a.href);
@@ -254,7 +256,7 @@
     }
     // Markup rendered before the pin existed: add it.
     if (!sb.querySelector('.y-sb-pin')) {
-      const top = sb.querySelector('.y-sb-top');
+      const top = sb.querySelector('.y-sb-row') || sb.querySelector('.y-sb-top');
       if (top) top.insertAdjacentHTML('beforeend', `<button type="button" class="y-sb-pin" aria-controls="${esc(sb.id)}" aria-pressed="false" aria-label="Keep the sidebar open" title="Keep the sidebar open ( [ )">${icon('pin', 'y-i--sm')}</button>`);
     }
     const menuBtn = mbar && mbar.querySelector('.y-mbar-menu');

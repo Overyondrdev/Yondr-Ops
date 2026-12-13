@@ -142,7 +142,9 @@ a.y-sb-me:hover { background: var(--y-mist); }
 .y-sb :focus-visible { outline: 3px solid var(--y-focus); outline-offset: -1px; }
 
 /* pin: keeps the sidebar open, pushing the page (docked). Shown only while the sidebar is expanded (pinned or peeking). */
-.y-sb-pin { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; margin-left: auto; border: 0; border-radius: var(--y-r-pill);
+.y-sb-row { display: flex; align-items: center; gap: 6px; }
+.y-sb-row > .y-sb-search { flex: 1; min-width: 0; }
+.y-sb-pin { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; margin-left: auto; border: 0; border-radius: var(--y-r-pill);
   background: transparent; color: var(--y-sub); cursor: pointer; }
 .y-sb-pin:hover { background: var(--y-mist); color: var(--y-head); }
 .y-sb-pin[aria-pressed=true] { color: var(--y-head); background: var(--y-mist); }
@@ -162,6 +164,7 @@ a.y-sb-me:hover { background: var(--y-mist); }
 :root:not(.y-docked):not(.y-peek) .y-sb .y-sb-lb, :root:not(.y-docked):not(.y-peek) .y-sb .y-kbd, :root:not(.y-docked):not(.y-peek) .y-sb .y-sb-tool { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 :root:not(.y-docked):not(.y-peek) .y-sb-top { justify-content: center; padding: 2px 0 14px; }
 :root:not(.y-docked):not(.y-peek) .y-sb-pin { display: none; }
+:root:not(.y-docked):not(.y-peek) .y-sb-row { justify-content: center; }
 :root:not(.y-docked):not(.y-peek) .y-sb-logo img { width: 44px; margin-top: 4px; }
 :root:not(.y-docked):not(.y-peek) .y-sb-search, :root:not(.y-docked):not(.y-peek) .y-sb-i, :root:not(.y-docked):not(.y-peek) .y-sb-me { justify-content: center; padding: 0; gap: 0; }
 :root:not(.y-docked):not(.y-peek) .y-sb-action { width: 40px; align-self: center; padding: 0; }
