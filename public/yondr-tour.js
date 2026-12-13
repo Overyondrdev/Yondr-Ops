@@ -231,7 +231,11 @@
             const st = live[n];
             if (typeof st.before === 'function') {
               wrap.classList.add('yt-wait');
-              try { if ((await st.before(st)) === false) continue; } catch { continue; } finally { wrap.classList.remove('yt-wait'); }
+              try {
+                if ((await st.before(st)) === false) continue;
+                // The page it opened may still be drawing: give its target up to 4 s to appear.
+                for (let t = 0; t < 40 && !resolve(st) && ui; t++) await new Promise((r) => root.setTimeout(r, 100));
+              } catch { continue; } finally { wrap.classList.remove('yt-wait'); }
               if (!ui) return;
             }
             res = resolve(st);
