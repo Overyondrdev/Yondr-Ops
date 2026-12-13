@@ -1316,3 +1316,21 @@ Big numbers (`.kpi .v`) shrink with their card; a status dot and its site name s
 - Cron triggers: Workers Free allows 5 per account; this Worker uses 3 (monitoring, auto-fix, backups). If the
   account has no free slot, `wrangler deploy` fails: drop `2-59/5 * * * *` from `wrangler.jsonc`; the auto-fix queue
   and verification then stop (triage and critical starts still work; revert by hand).
+
+## Tour
+
+The dashboard's tutorial (owner, 13 Dec 2026; handbook 13 "Tours"): the UI kit's `public/yondr-tour.js` and `yondr-tour.css` (unchanged copies, CI compares). Shown **once, on an admin's first visit**, tracked by login in D1 (`tour_progress`; `GET`/`POST /api/tour`, `src/tour.js`; CSRF on `POST`); Skip and Escape count as seen; **Tour** in the sidebar replays it. Staff on the status page get no tour. Steps: `TOUR_STEPS` in `public/app.js`.
+
+| # | Who | Title | Text |
+| --- | --- | --- | --- |
+| 1 | admins | Today at a glance | The Overview shows what is up, what broke and what needs you. |
+| 2 | admins | Issues to look at | Everything that needs a person, each with an owner and a status. |
+| 3 | admins | Every site, watched | Checks run every five minutes. Run them now from here. |
+| 4 | admins | Fixes waiting for you | Auto-fixes wait here until an owner approves them for live. |
+| 5 | owners | People and roles | Change who can do what in every portal, from one place. |
+
+A new feature: a step with `since: TOUR_VERSION + 1` and a bumped `TOUR_VERSION` (people who saw the tour get a mini
+tour of only the new steps, once); `major: false` keeps it out of the full tour (put its text in Help). Staging resets
+empty `tour_progress`, so test people start fresh; the tour's end-to-end spec covers the first visit, Skip, replay, the
+mini tour after a version bump, a role step and the phone bottom card; other specs switch it off
+(`localStorage['yondr-tour.off'] = '1'`).
