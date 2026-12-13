@@ -305,8 +305,9 @@ out and you. `[` folds it to a 64 px icon rail (remembered per person; the list 
 on phones it is a drawer behind the menu button. **Staff** (not admins) get the status page as a plain page with the
 same look and no sidebar. Every person shown (People & roles, People & permissions, issue owners, issue and auto-fix
 timelines, the audit log) gets their Google photo, else first and last initials (`YondrAvatar`). `public/yondr-ui.css`,
-`yondr-shell.js` and `yondr-avatar.js` are unchanged copies of overyondr-website-v1 `scripts/shared/` (CI compares
-them byte for byte). Light only for now (`<html data-theme="light">`). Every page is keyboard operable, works at
+`yondr-shell.js`, `yondr-avatar.js` and the portal icon map `yondr-icons.js`/`.css` are unchanged copies of
+overyondr-website-v1 `scripts/shared/` (CI compares them byte for byte). The sidebar header shows the Ops tile
+(`toolIcon`); the 16-section rail scrolls with the kit's `.y-sb-scroll` when taller than the screen (`fitNav()`). Light only for now (`<html data-theme="light">`). Every page is keyboard operable, works at
 375 px and has loading, empty and error states.
 
 **Brief hiccups** (`src/resilience.js`): the dashboard retries a `GET` twice on a network error or 5xx (changes are sent
