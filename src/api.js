@@ -8,6 +8,7 @@ import { BACKUP_DATABASES, runBackups } from './backups.js';
 import { approveSpend, autofixConfig, spendReport } from './budget.js';
 import { staticChecks } from './checks.js';
 import { json } from './http.js';
+import { tourGet, tourSave } from './tour.js';
 import { runMonitor } from './monitor.js';
 import { reclassify } from './triage.js';
 import { getSettings, SETTINGS, setSetting, validate } from './settings.js';
@@ -133,6 +134,11 @@ export async function handleApi(request, env, ctx, route, user) {
   let p;
 
   if (m === 'GET' && route === 'me') return json({ email: me, name: user.name, role: user.role });
+  // The dashboard's tour (src/tour.js): which version this person has seen. CSRF is checked before the router.
+  if (route === 'tour' && (m === 'GET' || m === 'POST')) {
+    const r = m === 'GET' ? await tourGet(db, me, request.url) : await tourSave(db, me, await request.json().catch(() => null));
+    return json(r.body, r.status);
+  }
   if (m === 'GET' && route === 'status') return status(env);
 
   if (m === 'POST' && route === 'checks/run') {

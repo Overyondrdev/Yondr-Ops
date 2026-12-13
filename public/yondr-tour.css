@@ -1,0 +1,58 @@
+/* Yondr tour (yondr-tour.js): the spotlight, the dimmed page and the step card (owner's request, 13 Dec 2026; handbook 13
+   "Tours"). Self-contained: it uses the UI kit's tokens when the page has them (yondr-ui.css) and its own brand values
+   otherwise, so portals without the kit (Brand Schedule, Christmas Cards) load it unchanged.
+   The spotlight is a soft Dark Green 2 px outline (ink in dark mode) with a gentle shadow: never Lichen (owner).
+   Source of truth: overyondr-website-v1/scripts/shared/yondr-tour.css. Keep copies identical (each tool's CI compares). */
+.yt-root {
+  --yt-line: light-dark(#1C300B, #E6E8DE);
+  --yt-glow: light-dark(rgb(28 48 11 / .16), rgb(230 232 222 / .18));
+  --yt-dim: light-dark(rgb(28 48 11 / .34), rgb(0 0 0 / .6));
+  --yt-card: light-dark(#FFFFFF, #1B1E18);
+  --yt-card-line: light-dark(#DCE3CD, #3A3F34);
+  --yt-ink: light-dark(#3B3F36, #D9DCD1);
+  --yt-head: light-dark(#1C300B, #E6E8DE);
+  --yt-sub: light-dark(#62675A, #A3A898);
+  --yt-accent: light-dark(#1C300B, #E6E8DE);
+  --yt-on-accent: light-dark(#F4F6EE, #1C300B);
+  --yt-font: var(--y-font, var(--font-text, 'Yondr Milling', Arial, sans-serif));
+  position: fixed; inset: 0; z-index: 2147483000; pointer-events: none;
+  font: 400 14px/1.5 var(--yt-font); color: var(--yt-ink);
+}
+.yt-block { position: absolute; inset: 0; pointer-events: auto; background: transparent; }
+.yt-root.yt-nospot .yt-block { background: var(--yt-dim); }
+.yt-root.yt-wait .yt-block, .yt-root.yt-wait .yt-card { cursor: progress; }
+.yt-ring { position: fixed; left: var(--yt-rx, 0); top: var(--yt-ry, 0); width: var(--yt-rw, 0); height: var(--yt-rh, 0); border-radius: 12px;
+  box-shadow: 0 0 0 2px var(--yt-line), 0 0 0 7px var(--yt-glow), 0 0 0 200vmax var(--yt-dim); pointer-events: none; }
+.yt-ring[hidden] { display: none; }
+
+.yt-card { position: fixed; left: var(--yt-cx, 16px); top: var(--yt-cy, 16px); width: min(320px, calc(100vw - 32px)); box-sizing: border-box; padding: 16px 18px 14px;
+  border: 1px solid var(--yt-card-line); border-radius: 16px; background: var(--yt-card); color: var(--yt-ink); pointer-events: auto;
+  box-shadow: 0 18px 40px -18px light-dark(rgb(28 48 11 / .45), rgb(0 0 0 / .8)); }
+.yt-card:focus { outline: none; }
+.yt-count { margin: 0 0 6px; font: 400 11.5px/1.3 var(--yt-font); letter-spacing: .1em; text-transform: uppercase; color: var(--yt-sub); }
+.yt-title { margin: 0 0 4px; font: 400 16.5px/1.3 var(--yt-font); color: var(--yt-head); }
+.yt-body { margin: 0; font: 400 14px/1.5 var(--yt-font); color: var(--yt-ink); }
+.yt-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.yt-grow { flex: 1; }
+.yt-btn { display: inline-flex; align-items: center; justify-content: center; height: 34px; min-width: 44px; padding: 0 14px; border: 1.5px solid var(--yt-card-line);
+  border-radius: 999px; background: transparent; color: var(--yt-head); font: 400 13.5px/1 var(--yt-font); cursor: pointer; }
+.yt-btn:hover { border-color: var(--yt-sub); }
+.yt-btn--primary { border-color: var(--yt-accent); background: var(--yt-accent); color: var(--yt-on-accent); }
+.yt-btn--primary:hover { border-color: var(--yt-accent); filter: brightness(1.15); }
+.yt-btn--quiet { border-color: transparent; padding: 0 8px; color: var(--yt-sub); text-decoration: underline; text-underline-offset: 3px; }
+.yt-btn[hidden] { display: none; }
+.yt-btn:focus-visible { outline: 3px solid var(--yt-line); outline-offset: 2px; }
+.yt-vh { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Phone: a bottom card (the top when the target sits where the card would be). */
+@media (max-width: 720px) {
+  .yt-card { left: 12px; right: 12px; top: auto; bottom: max(12px, env(safe-area-inset-bottom)); width: auto; }
+  .yt-root.yt-top .yt-card { top: max(12px, env(safe-area-inset-top)); bottom: auto; }
+  .yt-btn { height: 40px; }
+}
+/* Movement only for people who have not asked for less. */
+@media (prefers-reduced-motion: no-preference) {
+  .yt-root.yt-moves .yt-ring { transition: left .22s cubic-bezier(.2, .7, .2, 1), top .22s cubic-bezier(.2, .7, .2, 1), width .22s cubic-bezier(.2, .7, .2, 1), height .22s cubic-bezier(.2, .7, .2, 1); }
+  .yt-root.yt-moves .yt-card { transition: left .22s cubic-bezier(.2, .7, .2, 1), top .22s cubic-bezier(.2, .7, .2, 1); }
+}
+@media (forced-colors: active) { .yt-ring { outline: 2px solid Highlight; } .yt-card { border-color: CanvasText; } }

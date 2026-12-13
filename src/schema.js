@@ -3,6 +3,8 @@
 // IDEMPOTENT (`IF NOT EXISTS`; new nullable columns via ADDED_COLUMNS). Never drop, rename or rewrite.
 import { sleep } from './resilience.js';
 
+import { TOUR_TABLE } from './tour.js';
+
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
@@ -387,7 +389,8 @@ export const SCHEMA = [
     remind_on TEXT NOT NULL,
     sent_at TEXT NOT NULL,
     PRIMARY KEY (feedback_id, remind_on)
-  )`,
+  )`,  // The dashboard's tour: which version each person has seen (src/tour.js, handbook 13 "Tours").
+  TOUR_TABLE,
 ];
 
 // Columns added after the first release: [table, column, type]. All nullable.

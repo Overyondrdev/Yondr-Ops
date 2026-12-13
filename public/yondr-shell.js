@@ -23,18 +23,35 @@
 // A portal that renders its own sidebar markup (same classes; handbook 13 has the contract) calls
 // YondrShell.wire({ user }) instead: it adds the rail, drawer, "[" shortcut and remembered choice to that markup.
 //
-// Behaviour: expanded (248 px) or a 64 px icon rail with tooltips and Lichen count dots; the choice is remembered per
-// person in localStorage (any failure ignored); with no saved choice it starts collapsed below 1024 px; at 720 px and
-// below it is a slide-over drawer (focus moves in, Tab stays inside, Escape or the scrim closes it, focus returns to the
-// menu button, the page behind is inert). "[" toggles it (not while typing). aria-expanded on both toggles. Motion is
-// CSS only and off under prefers-reduced-motion.
+// Behaviour (owner, 13 Dec 2026: "it shouldn't always be open unless people specifically want that"):
+// - Default: the 64 px icon rail, with tooltips and Lichen count dots.
+// - Peek: rest the pointer on the rail for PEEK_DELAY (500 ms; the pointer must settle, so crossing it does nothing), or
+//   move keyboard focus into it, and it floats open over the page with a soft shadow. The page never moves (its grid
+//   track stays 64 px). It closes 300 ms after the pointer leaves, when focus leaves, or on Escape. Never during a drag
+//   (board, timeline, file drop), or while a dialog, bottom sheet or tour is open.
+// - Pin: the pin button at the top of the open sidebar docks it at 248 px, pushing the page; unpin returns to the rail.
+//   "[" toggles the pin (not while typing). Remembered per person in localStorage (any failure ignored); the last
+//   choice in this browser is applied as soon as this script runs, so a pinned sidebar doesn't open after first paint.
+// - Wide canvases stay the rail even when pinned: data-sidebar="rail" on <html>, <body> or .y-shell (boards, timelines,
+//   review viewers, editors; it may change while the page is open), and always below 1024 px. At 720 px and below it
+//   is a slide-over drawer (focus moves in, Tab stays inside, Escape or the scrim closes it, focus returns to the menu
+//   button, the page behind is inert); "[" opens it there.
+// Motion is CSS only (180 ms ease-out) and off under prefers-reduced-motion. Screen readers always get the full labels.
 //
 // Source of truth: overyondr-website-v1/scripts/shared/yondr-shell.js. Keep copies identical (each tool's CI compares).
 (function (root) {
   'use strict';
   const PHONE = '(max-width: 720px)';
   const NARROW = '(max-width: 1023px)';
-  const KEY = 'yondr-ui.rail.';
+  const KEY = 'yondr-ui.pin.';            // + personKey: '1' pinned open, '0' the rail
+  const LAST = 'yondr-ui.pin.last';        // this browser's last choice, applied before first paint
+  const PEEK_DELAY = 500;                  // ms the pointer rests on the rail before it peeks (owner, 13 Dec 2026)
+  const PEEK_GRACE = 300;                  // ms after the pointer leaves before a peek closes
+  // Before first paint: a pinned sidebar starts docked (the CSS default is the rail), so nothing opens late.
+  try {
+    const d = root.document && root.document.documentElement;
+    if (d && root.localStorage && root.localStorage.getItem(LAST) === '1' && !(root.matchMedia && root.matchMedia(NARROW).matches)) d.classList.add('y-docked');
+  } catch { /* no storage: the rail */ }
 
   // A small line-icon set (24 × 24, stroke). Unknown names draw nothing.
   const ICONS = {
@@ -43,6 +60,7 @@
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     chevL: '<path d="m15 6-6 6 6 6"/>',
+    pin: '<path d="M9 4h6l-1 6 3 3H7l3-3Z"/><path d="M12 13v7"/>',
     chevR: '<path d="m9 6 6 6-6 6"/>',
     chevD: '<path d="m6 9 6 6 6-6"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
@@ -136,12 +154,12 @@
    */
   function sidebarHTML(cfg, state) {
     const c = cfg || {};
-    const rail = !!(state && state.rail);
     const logo = c.logo || {};
     const home = safeHref(c.home || '/') || '/';
     const imgs = (logo.light ? `<img class="y-light-only" src="${esc(safeHref(logo.light))}" alt="">` : '') + (logo.dark ? `<img class="y-dark-only" src="${esc(safeHref(logo.dark))}" alt="">` : '');
     let h = `<div class="y-sb-top"><a class="y-sb-logo" href="${esc(safeHref(c.portalHome || 'https://overyondrdev.com/'))}" aria-label="Yondr Dev Portal — all portals">${imgs}</a>`;
     if (c.tool) h += toolHTML(c, home);
+    h += `<button type="button" class="y-sb-pin" aria-controls="${esc(c.id || 'y-sidebar')}" aria-pressed="${state && state.pinned ? 'true' : 'false'}" aria-label="Keep the sidebar open" title="Keep the sidebar open ( [ )">${icon('pin', 'y-i--sm')}</button>`;
     h += `<button type="button" class="y-sb-close" aria-label="Close menu">${icon('x', 'y-i--sm')}</button></div>`;
     if (c.search) {
       const s = c.search, href = safeHref(s.href);
@@ -169,8 +187,7 @@
       const at = `class="y-sb-me" data-y-tip="${esc(m.name || m.email || '')}"`;
       h += href ? `<a ${at} href="${esc(href)}">${inner}</a>` : `<div ${at}>${inner}</div>`;
     }
-    h += `<button type="button" class="y-sb-toggle" aria-controls="${esc(c.id || 'y-sidebar')}" aria-expanded="${rail ? 'false' : 'true'}" data-y-tip="${rail ? 'Expand sidebar' : 'Collapse sidebar'} ( [ )">`;
-    h += `${icon('chevL', 'y-i--sm')}<span class="y-sb-lb">${rail ? 'Expand' : 'Collapse'}</span><span class="y-kbd" aria-hidden="true">[</span></button></div>`;
+    h += '</div>';
     return h;
   }
 
@@ -185,21 +202,32 @@
   }
 
   // ---------------------------------------------------------------- browser behaviour
-  function readRail(user) {
+  function readPin(user) {
     try {
       const v = root.localStorage.getItem(personKey(user));
       return v === '1' ? true : v === '0' ? false : null;
     } catch { return null; }
   }
-  function saveRail(user, rail) {
-    try { root.localStorage.setItem(personKey(user), rail ? '1' : '0'); } catch { /* private mode, blocked storage: not remembered */ }
+  function savePin(user, pinned) {
+    try { root.localStorage.setItem(personKey(user), pinned ? '1' : '0'); root.localStorage.setItem(LAST, pinned ? '1' : '0'); } catch { /* private mode: not remembered */ }
+  }
+  /**
+   * The layout for a state. Pure. { pinned, narrow (< 1024 px), railOnly (the page asks), phone } ->
+   * { docked: the sidebar pushes the page at 248 px, canPeek: it may float open over the page }.
+   */
+  function layout(st) {
+    const s = st || {};
+    if (s.phone) return { docked: false, canPeek: false };
+    const docked = !!s.pinned && !s.narrow && !s.railOnly;
+    return { docked, canPeek: !docked };
   }
   const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
   const typing = (t) => !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''));
 
   /**
    * Wire behaviour onto sidebar markup that follows the contract (rendered by mount() or by the portal itself).
-   * Returns { collapse(bool?), isCollapsed(), openDrawer(), closeDrawer(), destroy() }.
+   * Returns { pin(bool?), isPinned(), peek(bool), isPeeking(), setRailOnly(bool), collapse(bool?), isCollapsed(),
+   * openDrawer(), closeDrawer(), destroy() }. collapse(true) = unpin (kept for older callers).
    */
   function wire(opts) {
     const o = opts || {};
@@ -224,33 +252,56 @@
       scrim.setAttribute('aria-hidden', 'true');
       shellEl.append(scrim);
     }
+    // Markup rendered before the pin existed: add it.
+    if (!sb.querySelector('.y-sb-pin')) {
+      const top = sb.querySelector('.y-sb-top');
+      if (top) top.insertAdjacentHTML('beforeend', `<button type="button" class="y-sb-pin" aria-controls="${esc(sb.id)}" aria-pressed="false" aria-label="Keep the sidebar open" title="Keep the sidebar open ( [ )">${icon('pin', 'y-i--sm')}</button>`);
+    }
     const menuBtn = mbar && mbar.querySelector('.y-mbar-menu');
-    const phone = root.matchMedia ? root.matchMedia(PHONE) : { matches: false };
-    const narrow = root.matchMedia ? root.matchMedia(NARROW) : { matches: false };
-    const saved = readRail(o.user);
-    let rail = saved == null ? !!narrow.matches : saved;
-    let open = false;
-    let lastFocus = null;
+    const mq = (q) => (root.matchMedia ? root.matchMedia(q) : { matches: false });
+    const phone = mq(PHONE);
+    const narrow = mq(NARROW);
+    const peekDelay = o.peekDelay != null ? +o.peekDelay : PEEK_DELAY;
+    let pinned = !!readPin(o.user);
+    let railOnlyApi = false;
+    let peeking = false, open = false, lastFocus = null;
+    let peekTimer = 0, leaveTimer = 0, pointerIn = false, keyboard = false, dragging = false, buttonsDown = false;
 
-    function paintToggle() {
-      const t = sb.querySelector('.y-sb-toggle');
-      if (!t) return;
-      t.setAttribute('aria-expanded', rail ? 'false' : 'true');
-      t.setAttribute('aria-label', rail ? 'Expand sidebar' : 'Collapse sidebar');
-      t.dataset.yTip = (rail ? 'Expand sidebar' : 'Collapse sidebar') + ' ( [ )';
-      const lb = t.querySelector('.y-sb-lb');
-      if (lb) lb.textContent = rail ? 'Expand' : 'Collapse';
+    const railAsked = () => railOnlyApi || [html, doc.body, shellEl].some((el) => el && el.getAttribute && el.getAttribute('data-sidebar') === 'rail');
+    const state = () => layout({ pinned, narrow: narrow.matches, railOnly: railAsked(), phone: phone.matches });
+    function busy() {
+      if (dragging || buttonsDown || html.classList.contains('y-dragging') || html.classList.contains('yt-open')) return true;
+      for (const d of doc.querySelectorAll('dialog[open], [aria-modal="true"]')) if (d !== sb && !sb.contains(d) && !d.hidden && d.getClientRects().length) return true;
+      return false;
     }
-    function apply() {
-      html.classList.toggle('y-rail', rail);
-      paintToggle();
+    function paint() {
+      const st = state();
+      html.classList.toggle('y-docked', st.docked);
+      html.classList.toggle('y-rail', !st.docked); // older portal code reads y-rail
+      html.classList.toggle('y-rail-only', !phone.matches && (narrow.matches || railAsked()));
+      if (!st.canPeek && peeking) setPeek(false);
+      const p = sb.querySelector('.y-sb-pin');
+      if (p) {
+        p.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+        p.setAttribute('aria-label', pinned ? 'Unpin the sidebar' : 'Keep the sidebar open');
+        p.title = (pinned ? 'Unpin the sidebar' : 'Keep the sidebar open') + ' ( [ )';
+      }
     }
-    function collapse(v) {
-      rail = v == null ? !rail : !!v;
-      saveRail(o.user, rail);
-      apply();
-      if (o.onToggle) o.onToggle(rail);
-      return rail;
+    function setPeek(v) {
+      clearTimeout(peekTimer); clearTimeout(leaveTimer);
+      if (v && (!state().canPeek || busy())) v = false;
+      if (peeking === !!v) return;
+      peeking = !!v;
+      html.classList.toggle('y-peek', peeking);
+      if (o.onPeek) o.onPeek(peeking);
+    }
+    function pin(v) {
+      pinned = v == null ? !pinned : !!v;
+      savePin(o.user, pinned);
+      setPeek(false);
+      paint();
+      if (o.onToggle) o.onToggle(!state().docked);
+      return pinned;
     }
     function trap(e) {
       if (!open) return;
@@ -284,18 +335,36 @@
       sb.removeAttribute('aria-modal');
       (menuBtn || lastFocus || doc.body).focus();
     }
+    // Hover intent: the pointer must rest on the rail for peekDelay; every move restarts the wait, so a pass across it
+    // (or along it) never opens it. Leaving gives PEEK_GRACE before it closes.
+    const onEnter = (e) => { pointerIn = true; clearTimeout(leaveTimer); if (e.buttons) return; arm(); };
+    const onMove = (e) => { if (peeking || e.pointerType === 'touch') return; if (e.buttons) { clearTimeout(peekTimer); return; } arm(); };
+    function arm() { clearTimeout(peekTimer); if (state().canPeek && !peeking) peekTimer = setTimeout(() => { if (pointerIn) setPeek(true); }, peekDelay); }
+    const onLeave = () => {
+      pointerIn = false; clearTimeout(peekTimer);
+      if (peeking && !sb.contains(doc.activeElement)) leaveTimer = setTimeout(() => setPeek(false), PEEK_GRACE);
+    };
+    const onFocusIn = () => { if (keyboard && state().canPeek) setPeek(true); };
+    const onFocusOut = (e) => { if (peeking && !sb.contains(e.relatedTarget) && !pointerIn) setPeek(false); };
     const onKey = (e) => {
+      keyboard = true;
       trap(e);
+      if (e.key === 'Escape' && peeking) { setPeek(false); return; }
       if (e.key === '[' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e.target)) {
         e.preventDefault();
         if (phone.matches) open ? closeDrawer() : openDrawer();
-        else collapse();
+        else if (narrow.matches || railAsked()) setPeek(!peeking); // the pin has no effect here: peek instead
+        else pin();
       }
     };
+    const onPointerDown = (e) => { keyboard = false; buttonsDown = true; if (peeking && !sb.contains(e.target)) setPeek(false); };
+    const onPointerUp = () => { buttonsDown = false; };
+    const onDragStart = () => { dragging = true; setPeek(false); };
+    const onDragEnd = () => { dragging = false; };
     const onClick = (e) => {
       const t = e.target.closest ? e.target : null;
       if (!t) return;
-      if (t.closest('.y-sb-toggle')) { collapse(); return; }
+      if (t.closest('.y-sb-pin') || t.closest('.y-sb-toggle')) { pin(); return; }
       if (t.closest('.y-sb-close') || t === scrim) { closeDrawer(); return; }
       if (menuBtn && t.closest('.y-mbar-menu')) { open ? closeDrawer() : openDrawer(); return; }
       const hit = t.closest('.y-sb [data-y-id]');
@@ -303,20 +372,50 @@
         if (o.onSelect) o.onSelect(hit.dataset.yId, e);
         if (open && !e.defaultPrevented && hit.tagName === 'A') closeDrawer();
         else if (open && o.onSelect) closeDrawer();
+        if (peeking && !pointerIn) setPeek(false);
       }
     };
-    const onPhone = () => { if (!phone.matches) closeDrawer(); };
+    const onMedia = () => { if (!phone.matches) closeDrawer(); paint(); };
+    const watch = root.MutationObserver ? new root.MutationObserver(paint) : null;
+    if (watch) for (const el of new Set([html, doc.body, shellEl])) if (el) watch.observe(el, { attributes: true, attributeFilter: ['data-sidebar'] });
+    sb.addEventListener('pointerenter', onEnter);
+    sb.addEventListener('pointermove', onMove);
+    sb.addEventListener('pointerleave', onLeave);
+    sb.addEventListener('focusin', onFocusIn);
+    sb.addEventListener('focusout', onFocusOut);
     doc.addEventListener('keydown', onKey);
     doc.addEventListener('click', onClick);
-    if (phone.addEventListener) phone.addEventListener('change', onPhone);
-    apply();
+    doc.addEventListener('pointerdown', onPointerDown, true);
+    doc.addEventListener('pointerup', onPointerUp, true);
+    doc.addEventListener('pointercancel', onPointerUp, true);
+    doc.addEventListener('dragstart', onDragStart, true);
+    doc.addEventListener('dragend', onDragEnd, true);
+    doc.addEventListener('drop', onDragEnd, true);
+    for (const m of [phone, narrow]) if (m.addEventListener) m.addEventListener('change', onMedia);
+    paint();
     return {
-      collapse, isCollapsed: () => rail, openDrawer, closeDrawer, sidebar: sb,
+      pin, isPinned: () => pinned, peek: setPeek, isPeeking: () => peeking,
+      setRailOnly(v) { railOnlyApi = !!v; paint(); },
+      collapse(v) { return !pin(v == null ? null : !v); }, isCollapsed: () => !state().docked,
+      openDrawer, closeDrawer, sidebar: sb,
       destroy() {
+        clearTimeout(peekTimer); clearTimeout(leaveTimer);
+        if (watch) watch.disconnect();
+        sb.removeEventListener('pointerenter', onEnter);
+        sb.removeEventListener('pointermove', onMove);
+        sb.removeEventListener('pointerleave', onLeave);
+        sb.removeEventListener('focusin', onFocusIn);
+        sb.removeEventListener('focusout', onFocusOut);
         doc.removeEventListener('keydown', onKey);
         doc.removeEventListener('click', onClick);
-        if (phone.removeEventListener) phone.removeEventListener('change', onPhone);
-        html.classList.remove('y-rail', 'y-drawer-open');
+        doc.removeEventListener('pointerdown', onPointerDown, true);
+        doc.removeEventListener('pointerup', onPointerUp, true);
+        doc.removeEventListener('pointercancel', onPointerUp, true);
+        doc.removeEventListener('dragstart', onDragStart, true);
+        doc.removeEventListener('dragend', onDragEnd, true);
+        doc.removeEventListener('drop', onDragEnd, true);
+        for (const m of [phone, narrow]) if (m.removeEventListener) m.removeEventListener('change', onMedia);
+        html.classList.remove('y-rail', 'y-docked', 'y-peek', 'y-rail-only', 'y-drawer-open');
       },
     };
   }
@@ -330,15 +429,13 @@
     if (!sb.id) sb.id = c.id || 'y-sidebar';
     c.id = sb.id;
     if (!sb.hasAttribute('aria-label')) sb.setAttribute('aria-label', 'Main');
-    const pre = readRail(c.user);
-    const narrow = root.matchMedia ? root.matchMedia(NARROW).matches : false;
-    sb.innerHTML = sidebarHTML(c, { rail: pre == null ? narrow : pre });
+    sb.innerHTML = sidebarHTML(c, { pinned: !!readPin(c.user) });
     const find = (id) => sb.querySelector(`[data-y-id="${String(id).replace(/["\\]/g, '\\$&')}"]`);
     const items = new Map();
     for (const g of c.groups || []) for (const it of g.items || []) items.set(String(it.id), it);
     for (const it of c.foot || []) items.set(String(it.id), it);
     const api = wire({
-      sidebar: sb, cfg: c, user: c.user, onToggle: c.onToggle,
+      sidebar: sb, cfg: c, user: c.user, onToggle: c.onToggle, onPeek: c.onPeek, peekDelay: c.peekDelay,
       onSelect: (id, e) => {
         const it = items.get(String(id)) || (id === 'search' ? c.search : id === 'action' ? c.action : null);
         if (it && typeof it.onClick === 'function') it.onClick(e);
@@ -364,6 +461,6 @@
     return api;
   }
 
-  const api = { mount, wire, sidebarHTML, mbarHTML, icon, esc, safeHref, personKey, ICONS };
+  const api = { mount, wire, sidebarHTML, mbarHTML, icon, esc, safeHref, personKey, layout, ICONS, PEEK_DELAY, PEEK_GRACE };
   root.YondrShell = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
