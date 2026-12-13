@@ -16,7 +16,7 @@
   --yt-accent: light-dark(#1C300B, #E6E8DE);
   --yt-on-accent: light-dark(#F4F6EE, #1C300B);
   --yt-font: var(--y-font, var(--font-text, 'Yondr Milling', Arial, sans-serif));
-  position: fixed; inset: 0; z-index: 2147483000; pointer-events: none;
+  position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; /* above staging ribbons and the feedback tab: the tour is modal */
   font: 400 14px/1.5 var(--yt-font); color: var(--yt-ink);
 }
 .yt-block { position: absolute; inset: 0; pointer-events: auto; background: transparent; }

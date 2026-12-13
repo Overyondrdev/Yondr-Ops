@@ -131,11 +131,12 @@
       if (seen == null || version > seen) seen = version;
       writeLocal(seen);
       try {
-        await fetchFn(api, {
+        const r = await fetchFn(api, {
           method: 'POST', credentials: 'same-origin',
           headers: Object.assign({ 'content-type': 'application/json', accept: 'application/json' }, cfg.headers || {}),
           body: JSON.stringify({ tour: cfg.id, seen_version: version, done: !!done }),
         });
+        if (r && r.body && typeof r.text === 'function') await r.text(); // read it, so the request is finished (not left open)
       } catch { /* kept locally; sent again next time */ }
     }
 
@@ -286,10 +287,8 @@
         else if (t.closest('[data-yt-back]')) show(i - 1, -1);
         else if (t.closest('[data-yt-block]') || t === ring) card.focus({ preventScroll: true }); // the dimmed page does nothing
       }
-      function onFocusIn(e) { if (!wrap.contains(e.target)) $('[data-yt-next]').focus({ preventScroll: true }); }
 
       doc.addEventListener('keydown', onKey, true);
-      doc.addEventListener('focusin', onFocusIn, true);
       wrap.addEventListener('click', onClick);
       root.addEventListener('resize', relayout);
       root.addEventListener('scroll', relayout, true);
@@ -298,7 +297,6 @@
         if (!ui) return;
         ui = null;
         doc.removeEventListener('keydown', onKey, true);
-        doc.removeEventListener('focusin', onFocusIn, true);
         root.removeEventListener('resize', relayout);
         root.removeEventListener('scroll', relayout, true);
         if (raf) root.cancelAnimationFrame(raf);
