@@ -95,7 +95,7 @@
 
 /* ------------------------------------------------------------------ shell: sidebar + main */
 .y-shell { display: grid; grid-template-columns: var(--y-side-w) minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
-:root.y-rail .y-shell { grid-template-columns: var(--y-rail-w) minmax(0, 1fr); }
+:root:not(.y-docked) .y-shell { grid-template-columns: var(--y-rail-w) minmax(0, 1fr); }
 .y-main { min-width: 0; display: flex; flex-direction: column; }
 .y-page { width: 100%; max-width: 1200px; margin: 0 auto; padding: 28px max(var(--y-gutter), var(--y-tab-room)) 48px var(--y-gutter); }
 .y-mbar { display: none; }
@@ -109,6 +109,10 @@
   border-left: 1px solid var(--y-rule); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .y-sb-tool--ic { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .y-sb-tool--ic > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The open sidebar's header: the tool's name in its own case at 13 px (no eyebrow caps), so "Requests" or "Ad library"
+   fits beside the logo; a longer name wraps to a second line rather than being cut. The phone menu bar keeps the caps. */
+.y-sb .y-sb-tool { min-width: 0; font-size: 13px; line-height: 1.2; letter-spacing: 0; text-transform: none; white-space: normal; overflow-wrap: break-word; }
+.y-sb .y-sb-tool:not(.y-sb-tool--ic), .y-sb .y-sb-tool--ic > span:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .y-sb-close { display: none; }
 .y-sb-search { display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 12px; border: 0; border-radius: var(--y-r-control);
   background: var(--y-field); box-shadow: inset 0 0 0 1px var(--y-side-line); color: var(--y-sub); font: var(--y-w) 14px/1 var(--y-font); text-decoration: none; cursor: pointer; text-align: left; }
@@ -139,70 +143,88 @@
 a.y-sb-me:hover { background: var(--y-mist); }
 .y-sb-me .y-sb-lb { display: grid; line-height: 1.25; font-size: 14px; }
 .y-sb-me small { color: var(--y-sub); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
-.y-sb-toggle { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 12px; border: 0; border-radius: var(--y-r-control); background: transparent;
-  color: var(--y-sub); font: var(--y-w) 13.5px/1 var(--y-font); cursor: pointer; white-space: nowrap; text-align: left; }
-.y-sb-toggle:hover { background: var(--y-mist); color: var(--y-head); }
-.y-sb-toggle .y-kbd { margin-left: auto; }
 .y-sb :focus-visible { outline: 3px solid var(--y-focus); outline-offset: -1px; }
 
+/* pin: keeps the sidebar open, pushing the page (docked). Shown only while the sidebar is expanded (pinned or peeking). */
+.y-sb-row { display: flex; align-items: center; gap: 6px; }
+.y-sb-row > .y-sb-search { flex: 1; min-width: 0; }
+.y-sb-pin { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; margin-left: auto; border: 0; border-radius: var(--y-r-pill);
+  background: transparent; color: var(--y-sub); cursor: pointer; }
+.y-sb-pin:hover { background: var(--y-mist); color: var(--y-head); }
+.y-sb-pin[aria-pressed=true] { color: var(--y-head); background: var(--y-mist); }
+.y-sb-pin[aria-pressed=true] .y-i { transform: rotate(-45deg); }
+:root.y-rail-only .y-sb-pin { display: none; }
+
+/* Default: the rail. Peek (hover with intent, or keyboard focus): the sidebar floats over the page at full width with a
+   soft shadow; the page underneath never moves (its grid track stays 64 px). Pinned: docked at 248 px. */
+@media (min-width: 721px) {
+  :root:not(.y-docked) .y-sb { width: var(--y-rail-w); }
+  :root.y-peek:not(.y-docked) .y-sb { width: var(--y-side-w); z-index: 65; overflow: hidden;
+    box-shadow: 1px 0 0 var(--y-side-line), 18px 0 48px -22px light-dark(rgb(28 48 11 / .42), rgb(0 0 0 / .8)); }
+}
+
 /* rail: a 64 px icon column; labels become tooltips (still read by screen readers), counts become Lichen dots */
-:root.y-rail .y-sb { padding: 18px 8px 14px; }
-:root.y-rail .y-sb .y-sb-lb, :root.y-rail .y-sb .y-kbd, :root.y-rail .y-sb .y-sb-tool { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
-:root.y-rail .y-sb-top { justify-content: center; padding: 2px 0 14px; }
-:root.y-rail .y-sb-logo img { width: 44px; margin-top: 4px; }
-:root.y-rail .y-sb-search, :root.y-rail .y-sb-i, :root.y-rail .y-sb-toggle, :root.y-rail .y-sb-me { justify-content: center; padding: 0; gap: 0; }
-:root.y-rail .y-sb-action { width: 40px; align-self: center; padding: 0; }
-:root.y-rail .y-sb-h { height: 1px; margin: 10px 8px; padding: 0; background: var(--y-side-line); font-size: 0; color: transparent; overflow: hidden; }
-:root.y-rail .y-sb-nav { overflow: visible; }
+:root:not(.y-docked):not(.y-peek) .y-sb { padding: 18px 8px 14px; }
+:root:not(.y-docked):not(.y-peek) .y-sb .y-sb-lb, :root:not(.y-docked):not(.y-peek) .y-sb .y-kbd, :root:not(.y-docked):not(.y-peek) .y-sb .y-sb-tool { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+:root:not(.y-docked):not(.y-peek) .y-sb-top { justify-content: center; padding: 2px 0 14px; }
+:root:not(.y-docked):not(.y-peek) .y-sb-pin { display: none; }
+:root:not(.y-docked):not(.y-peek) .y-sb-row { justify-content: center; }
+:root:not(.y-docked):not(.y-peek) .y-sb-logo img { width: 44px; margin-top: 4px; }
+:root:not(.y-docked):not(.y-peek) .y-sb-search, :root:not(.y-docked):not(.y-peek) .y-sb-i, :root:not(.y-docked):not(.y-peek) .y-sb-me { justify-content: center; padding: 0; gap: 0; }
+:root:not(.y-docked):not(.y-peek) .y-sb-action { width: 40px; align-self: center; padding: 0; }
+:root:not(.y-docked):not(.y-peek) .y-sb-h { height: 1px; margin: 10px 8px; padding: 0; background: var(--y-side-line); font-size: 0; color: transparent; overflow: hidden; }
+:root:not(.y-docked):not(.y-peek) .y-sb-nav { overflow: visible; }
 /* A rail list taller than the screen: the app adds .y-sb-scroll to the sidebar (it measures the list); the list scrolls
    and the kit's tooltips, which would be clipped, give way to the items' native title. */
-:root.y-rail .y-sb.y-sb-scroll .y-sb-nav { overflow-x: hidden; overflow-y: auto; }
-:root.y-rail .y-sb.y-sb-scroll [data-y-tip]::after, :root.y-rail .y-sb.y-sb-scroll [data-y-tip]::before { display: none; }
-:root.y-rail .y-sb { overflow: visible; }
-:root.y-rail .y-sb-cnt { position: absolute; top: 5px; right: 9px; min-width: 9px; width: 9px; height: 9px; padding: 0; font-size: 0; color: transparent;
+:root:not(.y-docked):not(.y-peek) .y-sb.y-sb-scroll .y-sb-nav { overflow-x: hidden; overflow-y: auto; }
+:root:not(.y-docked):not(.y-peek) .y-sb.y-sb-scroll [data-y-tip]::after, :root:not(.y-docked):not(.y-peek) .y-sb.y-sb-scroll [data-y-tip]::before { display: none; }
+:root:not(.y-docked):not(.y-peek) .y-sb { overflow: visible; }
+:root:not(.y-docked):not(.y-peek) .y-sb-cnt { position: absolute; top: 5px; right: 9px; min-width: 9px; width: 9px; height: 9px; padding: 0; font-size: 0; color: transparent;
   background: var(--y-lichen); box-shadow: 0 0 0 2px var(--y-side); }
-:root.y-rail .y-sb-i[aria-current] .y-sb-cnt, :root.y-rail .y-sb-i.is-active .y-sb-cnt { background: var(--y-forest); box-shadow: 0 0 0 2px var(--y-select); }
-:root.y-rail .y-sb-toggle .y-i { transform: rotate(180deg); }
-:root.y-rail .y-sb [data-y-tip]:is(:hover, :focus-visible)::after { content: attr(data-y-tip); position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%);
+:root:not(.y-docked):not(.y-peek) .y-sb-i[aria-current] .y-sb-cnt, :root:not(.y-docked):not(.y-peek) .y-sb-i.is-active .y-sb-cnt { background: var(--y-forest); box-shadow: 0 0 0 2px var(--y-select); }
+:root:not(.y-docked):not(.y-peek) .y-sb [data-y-tip]:is(:hover, :focus-visible)::after { content: attr(data-y-tip); position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%);
   padding: 7px 12px; border-radius: 10px; background: var(--y-forest); color: var(--y-offwhite); font: var(--y-w) 13px/1.3 var(--y-font); white-space: nowrap;
   box-shadow: var(--y-shadow); z-index: 60; pointer-events: none; letter-spacing: 0; text-transform: none; }
-:root.y-rail .y-sb [data-y-tip]:is(:hover, :focus-visible)::before { content: ""; position: absolute; left: calc(100% + 7px); top: 50%; width: 10px; height: 10px;
+:root:not(.y-docked):not(.y-peek) .y-sb [data-y-tip]:is(:hover, :focus-visible)::before { content: ""; position: absolute; left: calc(100% + 7px); top: 50%; width: 10px; height: 10px;
   background: var(--y-forest); transform: translateY(-50%) rotate(45deg); z-index: 60; pointer-events: none; }
-:root.y-rail .y-sb-search, :root.y-rail .y-sb-action, :root.y-rail .y-sb-me, :root.y-rail .y-sb-toggle { position: relative; }
+:root:not(.y-docked):not(.y-peek) .y-sb-search, :root:not(.y-docked):not(.y-peek) .y-sb-action, :root:not(.y-docked):not(.y-peek) .y-sb-me { position: relative; }
 
 /* phones: the sidebar is a slide-over drawer opened from a slim top bar */
 .y-scrim-side { display: none; }
 @media (max-width: 720px) {
-  .y-shell, :root.y-rail .y-shell { grid-template-columns: minmax(0, 1fr); }
+  .y-shell, :root:not(.y-docked) .y-shell { grid-template-columns: minmax(0, 1fr); }
   .y-mbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px;
     background: color-mix(in srgb, var(--y-bg) 94%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--y-hair); }
   .y-mbar img { width: 72px; height: auto; display: block; }
   .y-mbar .y-sb-tool { padding-left: 10px; }
   .y-mbar-end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-  .y-sb, :root.y-rail .y-sb { position: fixed; left: 0; top: 0; bottom: 0; width: var(--y-drawer-w); height: auto; padding: 18px 12px 14px; border-radius: 0 var(--y-r-panel) var(--y-r-panel) 0;
+  .y-sb, :root:not(.y-docked):not(.y-peek) .y-sb { position: fixed; left: 0; top: 0; bottom: 0; width: var(--y-drawer-w); height: auto; padding: 18px 12px 14px; border-radius: 0 var(--y-r-panel) var(--y-r-panel) 0;
     box-shadow: 0 0 60px -10px rgb(28 48 11 / .45); transform: translateX(-105%); visibility: hidden; z-index: 80; overflow: hidden; }
-  :root.y-drawer-open .y-sb { transform: none; visibility: visible; }
+  :root.y-drawer-open .y-sb, :root.y-drawer-open:not(.y-docked):not(.y-peek) .y-sb { transform: none; visibility: visible; }
   :root.y-drawer-open .y-scrim-side { display: block; position: fixed; inset: 0; z-index: 70; background: var(--y-scrim); }
   /* the drawer always shows labels, whatever the desktop choice */
-  :root.y-rail .y-sb .y-sb-lb, :root.y-rail .y-sb .y-sb-tool { position: static; width: auto; height: auto; overflow: hidden; clip: auto; clip-path: none; }
-  :root.y-rail .y-sb-top { justify-content: flex-start; padding: 2px 8px 14px; }
-  :root.y-rail .y-sb-logo img { width: 78px; margin: 0; }
-  :root.y-rail .y-sb-search, :root.y-rail .y-sb-i, :root.y-rail .y-sb-me { justify-content: flex-start; padding: 0 12px; gap: 12px; }
-  :root.y-rail .y-sb-action { width: auto; align-self: stretch; padding: 0 14px; }
+  :root:not(.y-docked):not(.y-peek) .y-sb .y-sb-lb, :root:not(.y-docked):not(.y-peek) .y-sb .y-sb-tool { position: static; width: auto; height: auto; overflow: hidden; clip: auto; clip-path: none; }
+  :root:not(.y-docked):not(.y-peek) .y-sb-top { justify-content: flex-start; padding: 2px 8px 14px; }
+  :root:not(.y-docked):not(.y-peek) .y-sb-logo img { width: 78px; margin: 0; }
+  :root:not(.y-docked):not(.y-peek) .y-sb-search, :root:not(.y-docked):not(.y-peek) .y-sb-i, :root:not(.y-docked):not(.y-peek) .y-sb-me { justify-content: flex-start; padding: 0 12px; gap: 12px; }
+  :root:not(.y-docked):not(.y-peek) .y-sb-action { width: auto; align-self: stretch; padding: 0 14px; }
   /* The drawer is always the full list, whatever the saved rail choice: the list scrolls and the group labels show. */
-  :root.y-rail .y-sb-nav { overflow-x: hidden; overflow-y: auto; }
-  :root.y-rail .y-sb-h { height: auto; margin: 0; padding: 18px 12px 8px; overflow: visible; background: none; font-size: 11px; color: var(--y-sub); }
-  :root.y-rail .y-sb-cnt { position: static; width: auto; min-width: 22px; height: 20px; padding: 0 6px; font-size: 11.5px; color: var(--y-forest); box-shadow: none; }
-  :root.y-rail .y-sb [data-y-tip]::after, :root.y-rail .y-sb [data-y-tip]::before { display: none; }
+  :root:not(.y-docked):not(.y-peek) .y-sb-nav { overflow-x: hidden; overflow-y: auto; }
+  :root:not(.y-docked):not(.y-peek) .y-sb-h { height: auto; margin: 0; padding: 18px 12px 8px; overflow: visible; background: none; font-size: 11px; color: var(--y-sub); }
+  :root:not(.y-docked):not(.y-peek) .y-sb-cnt { position: static; width: auto; min-width: 22px; height: 20px; padding: 0 6px; font-size: 11.5px; color: var(--y-forest); box-shadow: none; }
+  :root:not(.y-docked):not(.y-peek) .y-sb [data-y-tip]::after, :root:not(.y-docked):not(.y-peek) .y-sb [data-y-tip]::before { display: none; }
   .y-sb-close { display: inline-grid; place-items: center; margin-left: auto; width: 36px; height: 36px; border-radius: var(--y-r-pill); border: 1.5px solid var(--y-rule);
     background: var(--y-field); color: var(--y-head); cursor: pointer; }
-  .y-sb-toggle { display: none; }
+  .y-sb-pin { display: none; }
   .y-sb-i { min-height: 44px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .y-sb { transition: transform .25s var(--y-ease), visibility 0s linear .25s; } /* hidden only once it has slid out */
+  /* the phone drawer slides; on desktop the peek widens in 180 ms, ease-out */
+  .y-sb { transition: transform .25s var(--y-ease), visibility 0s linear .25s; }
+  :root.y-shell-ready .y-sb { transition: transform .25s var(--y-ease), visibility 0s linear .25s, width .18s cubic-bezier(.2, .7, .2, 1), box-shadow .18s cubic-bezier(.2, .7, .2, 1); }
   :root.y-drawer-open .y-sb { transition: transform .25s var(--y-ease), visibility 0s; }  /* visible at once, so focus can move in */
-  .y-shell { transition: grid-template-columns var(--y-speed) var(--y-ease); }
+  /* only once the shell is wired (yondr-shell.js adds y-shell-ready after the first frame): nothing slides on load */
+  :root.y-shell-ready .y-shell { transition: grid-template-columns var(--y-speed) var(--y-ease); }
 }
 
 /* ------------------------------------------------------------------ header band (Mist or warm tones) */

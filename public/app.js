@@ -128,7 +128,8 @@
       tool: 'Ops', toolIcon: 'ops', home: '#overview', user: S.me.email,
       logo: { light: '/brand/yondr-dark-green.svg', dark: '/brand/yondr-off-white.svg' },
       groups: groups,
-      foot: [{ id: 'portals', label: 'All portals', icon: 'grid', href: 'https://overyondrdev.com/' }, { id: 'signout', label: 'Sign out', icon: 'signout', href: signOutUrl() }],
+      foot: [{ id: 'tour', label: 'Tour', icon: 'help', onClick: function () { SB.closeDrawer(); if (TOUR) TOUR.start(); } },
+        { id: 'portals', label: 'All portals', icon: 'grid', href: 'https://overyondrdev.com/' }, { id: 'signout', label: 'Sign out', icon: 'signout', href: signOutUrl() }],
       me: { email: S.me.email, name: S.me.name || nameOf(S.me.email), role: roleName() },
       active: S.view,
       onSelect: function (it, e) { if (it && LABEL[it.id]) { e.preventDefault(); go(it.id); } },
@@ -142,6 +143,25 @@
     document.addEventListener('keydown', function (e) { if (e.key === '[') setTimeout(fitNav, 0); });
     // Counts (open issues, open incidents, fixes waiting for approval) from the Overview's one call.
     if (S.view !== 'overview') api('overview').then(setCounts).catch(function () {});
+    startTour();
+  }
+  // The tour (yondr-tour.js, handbook 13 "Tours"): once on an admin's first visit, tracked by login (/api/tour); "Tour"
+  // in the sidebar replays it. Staff on the status page get no tour. A new step: since: TOUR_VERSION + 1, then bump
+  // TOUR_VERSION (people who saw the tour get a mini tour of the new steps once); major: false keeps it out of the full
+  // tour (put its text in the README).
+  var TOUR_VERSION = 1, TOUR = null;
+  var TOUR_STEPS = [
+    { id: 'overview', target: '[data-y-id="overview"]', title: 'Today at a glance', body: 'The Overview shows what is up, what broke and what needs you.', since: 1 },
+    { id: 'issues', target: '[data-y-id="issues"]', title: 'Issues to look at', body: 'Everything that needs a person, each with an owner and a status.', since: 1 },
+    { id: 'checks', target: '[data-y-id="checks"]', title: 'Every site, watched', body: 'Checks run every five minutes. Run them now from here.', since: 1 },
+    { id: 'autofix', target: '[data-y-id="autofix"]', title: 'Fixes waiting for you', body: 'Auto-fixes wait here until an owner approves them for live.', since: 1 },
+    { id: 'roles', target: '[data-y-id="roles"]', roles: ['owner'], title: 'People and roles', body: 'Change who can do what in every portal, from one place.', since: 1 },
+  ];
+  function startTour() {
+    if (TOUR || !window.YondrTour || isStaff()) return;
+    TOUR = window.YondrTour.create({ id: 'ops', version: TOUR_VERSION, steps: TOUR_STEPS, user: S.me.email, roles: [S.me.role || 'staff'],
+      api: '/api/tour', headers: { 'x-yondr-ops': '1' } });
+    if (!S.drawer && !document.querySelector('dialog')) TOUR.auto();
   }
   // Ops has 16 sections. The kit lets the icon rail's list overflow (for its tooltips); when the list is taller than
   // the screen the kit's .y-sb-scroll makes it scroll instead (its tooltips switch off there), and each icon gets a
