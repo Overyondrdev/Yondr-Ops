@@ -46,7 +46,7 @@ jobs:
         run: |
           base=https://raw.githubusercontent.com/Overyondrdev/overyondr-website-v1/main/scripts/shared
           DIR=public
-          for f in yondr-ui.css yondr-shell.js yondr-avatar.js yondr-icons.js yondr-icons.css; do
+          for f in yondr-ui.css yondr-shell.js yondr-avatar.js yondr-icons.js yondr-icons.css yondr-tour.js yondr-tour.css; do
             curl -fsSL "$base/$f" -o "$RUNNER_TEMP/$f"
             cmp "$RUNNER_TEMP/$f" "$DIR/$f" || { echo "$DIR/$f differs from overyondr-website-v1/scripts/shared/$f"; exit 1; }
           done
