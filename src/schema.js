@@ -460,11 +460,15 @@ export async function applyWithRetry(db, { tries = 3, wait = sleep } = {}) {
   }
 }
 
-let ready = null;
+// Remember only that the schema is done, never the promise: a promise made in one request can't be awaited by
+// another once the first request ends (workerd: "This promise was created by a request that has since ended"), so
+// a shared promise failed every request waiting on it whenever the first one was cancelled (17 Dec 2026).
+let ready = false;
 /** Create missing tables/columns once per isolate (crons and token routes await this). */
-export function ensureSchema(db) {
-  if (!ready) ready = applyWithRetry(db).catch((e) => { ready = null; throw e; });
-  return ready;
+export async function ensureSchema(db) {
+  if (ready) return;
+  await applyWithRetry(db);
+  ready = true;
 }
 /**
  * For dashboard requests: the schema already exists in production, so a failed check must not take the dashboard
@@ -474,4 +478,4 @@ export async function ensureSchemaSoft(db) {
   try { await ensureSchema(db); } catch (e) { console.error('schema check failed; serving anyway', e && e.message); }
 }
 /** For tests: forget that the schema was applied in this isolate. */
-export function resetSchemaCache() { ready = null; }
+export function resetSchemaCache() { ready = false; }
