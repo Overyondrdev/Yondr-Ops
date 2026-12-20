@@ -102,6 +102,7 @@ Every 5 minutes (cron `*/5 * * * *`), as a signed-out visitor, without following
 | `overyondrdev.com`, `www.`, `v1.`, `v2.`, `v3.`, `ads.`, `assets.`, `requests.`, `staging-requests.`, `staging-ads.`, `staging-assets.`, `staging-tasks.` and `staging-feedback./admin` (the Marketing Requests, Ad library, Asset Library, Yondr Tasks and Feedback tool staging twins), `feedback./admin`, `ops.` (this dashboard, `gate:ops`) | 302 to `https://auth.overyondrdev.com/login?…` | 200 = **site exposed** (critical); 5xx/timeout = **site down** (critical, after one retry); Access login = warning (costs seats); anything else = site down (high) |
 | `schedule.` and `staging-schedule.` (the Brand Schedule and its staging twin: `gate:schedule`, `gate:staging-schedule`) | 302 to its own `/signin?return=…` page (Google for Yondr staff, an email box for its guests) | 200 = **site exposed** (critical); anything else = site down (high) |
 | `schedule.overyondrdev.com/api/schedule` (`gate:schedule-api`) | 401 | 200 = **site exposed** (critical) |
+| `builder.` (the Yondr Deck Builder, `gate:builder`) and `builder.overyondrdev.com/api/me` (`gate:builder-api`) | 302 to the sign-in / 401 | 200 = **site exposed** (critical) |
 | `cards.`, `staging-cards.` (the Christmas cards staging twin) | redirect to its own `/auth` | same |
 | `auth.overyondrdev.com/login` | 200 | site down |
 | `feedback./widget.js` | 200 | site down |
