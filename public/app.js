@@ -130,7 +130,8 @@
       groups: groups,
       foot: [{ id: 'tour', label: 'Tour', icon: 'help', onClick: function () { SB.closeDrawer(); if (TOUR) TOUR.start(); } },
         { id: 'portals', label: 'All portals', icon: 'grid', href: 'https://overyondrdev.com/' }, { id: 'signout', label: 'Sign out', icon: 'signout', href: signOutUrl() }],
-      me: { email: S.me.email, name: S.me.name || nameOf(S.me.email), role: roleName() },
+      // Your profile picture opens Your profile: who you are and the alerts Ops emails you (owner, 20 Dec 2026).
+      me: { email: S.me.email, name: S.me.name || nameOf(S.me.email), role: roleName(), href: '#profile' },
       active: S.view,
       onSelect: function (it, e) { if (it && LABEL[it.id]) { e.preventDefault(); go(it.id); } },
     });
@@ -345,6 +346,39 @@
       h('h2', { class: 'group', text: 'Recently sent' }),
       log.length ? h('div', { class: 'tablewrap', tabindex: '0' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['When', 'Alert', 'Channel', 'To', 'Status', 'Error'].map(function (t) { return h('th', { scope: 'col', text: t }); }))]), h('tbody', {}, log)])])
         : h('p', { class: 'muted', text: 'No alerts sent yet.' })]);
+  }
+
+  // ------------------------------------------------------------- Your profile (the picture at the foot of the sidebar)
+  // Who you are, then the alerts Ops sends you: your own entry in Alerts (people & rules), changed with the same editor.
+  // Nothing here changes who gets which alerts on its own.
+  function viewProfile(d) {
+    var p = d.people;
+    var mine = p.people.filter(function (x) { return String(x.email).toLowerCase() === String(S.me.email).toLowerCase(); })[0];
+    var label = {}; p.events.forEach(function (e) { label[e.type] = e.label; });
+    var header = h('div', { class: 'page-head profile-head' }, [avatarOf(S.me.email, S.me.name || nameOf(S.me.email), 'lg'),
+      h('div', {}, [h('h1', { text: S.me.name || nameOf(S.me.email) }), h('p', { text: S.me.email + ' · ' + roleName() })])]);
+    var personal = p.events.filter(function (e) { return e.personal; }).map(function (e) { return e.label; });
+    var body;
+    if (mine) {
+      var emails = mine.rules.filter(function (r) { return r.channel === 'email'; }).map(function (r) { return label[r.event_type] || r.event_type; });
+      var slack = mine.rules.filter(function (r) { return r.channel === 'slack'; }).length;
+      body = [
+        h('dl', { class: 'kv' }, [
+          h('dt', { text: 'Status' }), h('dd', { text: mine.active ? 'Active' : 'Paused (no alerts' + (mine.owner ? ', except what owners always get)' : ')') }),
+          h('dt', { text: 'Send me' }), h('dd', { text: p.min_severity[mine.min_severity] || mine.min_severity }),
+          h('dt', { text: 'Quiet hours' }), h('dd', { text: mine.quiet_start ? mine.quiet_start + '–' + mine.quiet_end + ' ' + (mine.timezone || 'UTC') + ' (only critical alerts then)' : 'None' }),
+          h('dt', { text: 'By email' }), h('dd', { text: emails.length ? emails.join(', ') : 'Nothing' }),
+          h('dt', { text: 'In Slack' }), h('dd', { text: slack ? slack + ' alert type' + (slack === 1 ? '' : 's') : 'Nothing' })]),
+        h('div', { class: 'inline' }, [btn('Change your alerts', function () { openPerson(mine.id); }, 'primary')]),
+      ];
+    } else {
+      body = [h('p', { text: 'You are not on the alert list, so Ops doesn\'t email you alerts' + (isOwner() ? ' (as an owner you still get site down and site exposed).' : '.') }),
+        h('p', {}, ['Admins add people, you included, in ', h('a', { href: '#alerts' }, ['Alerts']), '.'])];
+    }
+    if (personal.length) body.push(h('p', { class: 'small muted', text: 'Always sent to you when it is about you: ' + personal.join(', ') + '.' }));
+    return h('div', {}, [header,
+      h('section', { class: 'card', id: 'alerts-mine', 'aria-labelledby': 'pf-alerts' }, [h('h2', { id: 'pf-alerts', text: 'Your alerts' }),
+        h('p', { class: 'small muted', text: 'How Ops emails you about the sites: the same settings as your row in Alerts.' })].concat(body))]);
   }
 
   function openPerson(id) {
@@ -1400,6 +1434,7 @@
     errors: function () { return api('errors').then(viewErrors); },
     deploys: function () { return api('deploys').then(viewDeploys); },
     alerts: function () { return Promise.all([api('people'), api('alerts')]).then(function (r) { S.data.people = r[0]; return viewAlerts({ people: r[0], log: r[1] }); }); },
+    profile: function () { return api('people').then(function (r) { S.data.people = r; return viewProfile({ people: r }); }); },
     backups: function () { return Promise.all([api('backups'), api('drills')]).then(function (r) { var el = viewBackups(r[0]); el.appendChild(drillsSection(r[1])); return el; }); },
     autofix: function () { return Promise.all([api('autofix' + (S.afAll ? '' : '?status=active')), api('autofix/config'), api('autofix/spend')]).then(function (r) { return viewAutofix({ autofixes: r[0].autofixes, config: r[1], spend: r[2] }); }); },
     people: function () { return api('directory').then(viewPeople); },
@@ -1420,6 +1455,7 @@
       case 'errors': return LOADERS.errors;
       case 'deploys': return LOADERS.deploys;
       case 'alerts': return LOADERS.alerts;
+      case 'profile': return LOADERS.profile;
       case 'backups': return LOADERS.backups;
       case 'autofix': return LOADERS.autofix;
       case 'people': return LOADERS.people;

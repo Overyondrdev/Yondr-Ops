@@ -302,7 +302,10 @@ kit"): the warm "A" look and the light collapsible sidebar (`mountSidebar()` in 
 Issues, Status; **Watch** (Sites & checks, Errors, Deploys, Usage); **Fix** (Auto-fixes, Ideas); **Data** (Backups,
 Keys); **People** (People & roles, owners only; People & permissions; Alerts); **System** (Settings, Audit log), with
 counts on Issues (open), Sites & checks (open incidents) and Auto-fixes (waiting for approval), then All portals, Sign
-out and you. `[` folds it to a 64 px icon rail (remembered per person; the list scrolls when taller than the screen);
+out and you: your picture opens **Your profile** (`#profile`; owner, 20 Dec 2026: "my profile access should be through
+my profile picture in the bottom of the nav"): your photo, name, email and role, then **Your alerts**, a summary of your
+own row in Alerts (status, severity, quiet hours, which alerts by email and Slack) with *Change your alerts* opening the
+same editor; if you are not on the alert list it says so and points to Alerts. It changes nobody's alerts by itself. `[` folds it to a 64 px icon rail (remembered per person; the list scrolls when taller than the screen);
 on phones it is a drawer behind the menu button. **Staff** (not admins) get the status page as a plain page with the
 same look and no sidebar. Every person shown (People & roles, People & permissions, issue owners, issue and auto-fix
 timelines, the audit log) gets their Google photo, else first and last initials (`YondrAvatar`). `public/yondr-ui.css`,

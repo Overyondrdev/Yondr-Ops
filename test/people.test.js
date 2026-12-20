@@ -119,3 +119,14 @@ test('overview: one call with sites, incidents, issues, auto-fix, backups, setup
   assert.ok(d.access.next_review);
   assert.equal(d.issues.total, 0);
 });
+
+// Owner, 20 Dec 2026: "my profile access should be through my profile picture in the bottom of the nav". In Ops the
+// picture opens Your profile (#profile): who you are and your own alerts (your row in Alerts), changed with the same
+// editor; it changes nobody's alerts by itself.
+test('the profile picture opens Your profile, with your own alerts', async () => {
+  const js = (await call('/app.js', { as: ADMIN })).text;
+  assert.match(js, /me: \{ email: S\.me\.email, name: S\.me\.name \|\| nameOf\(S\.me\.email\), role: roleName\(\), href: '#profile' \}/);
+  assert.match(js, /case 'profile': return LOADERS\.profile;/);
+  assert.match(js, /profile: function \(\) \{ return api\('people'\)\.then/);
+  assert.match(js, /btn\('Change your alerts', function \(\) \{ openPerson\(mine\.id\); \}, 'primary'\)/);
+});
