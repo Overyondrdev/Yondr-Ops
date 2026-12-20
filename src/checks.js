@@ -55,6 +55,9 @@ const ALL_GATE = [
   { id: 'gate:ops', site: 'Yondr Ops', url: 'https://ops.overyondrdev.com/', expect: 'login' },
   // Yondr Tasks (tasks-portal): live since 11 Dec 2026 (LAUNCHED above).
   { id: 'gate:tasks', site: 'Yondr Tasks', url: 'https://tasks.overyondrdev.com/', expect: 'login', launch: 'tasks' },
+  // Yondr Deck Builder (live since 20 Dec 2026): pages go to the sign-in, the API answers 401.
+  { id: 'gate:builder', site: 'Deck Builder', url: 'https://builder.overyondrdev.com/', expect: 'login' },
+  { id: 'gate:builder-api', site: 'Deck Builder API', url: 'https://builder.overyondrdev.com/api/me', expect: { status: 401 } },
   { id: 'gate:staging-tasks', site: 'Yondr Tasks (staging)', url: 'https://staging-tasks.overyondrdev.com/', expect: 'login', launch: 'tasks-staging' },
   // Yondr Brand Schedule (Overyondrdev/schedule): signed out, its pages send people to its own /signin page and its API
   // answers 401 (a 200 there = "site exposed").
@@ -99,10 +102,12 @@ export const EXPECTED_INVENTORY = { every: 60,
     // Yondr Tasks (10 Dec 2026): the staging twin is deployed; yondr-tasks exists (secrets set) but is empty until "ship it".
     'yondr-tasks', 'yondr-tasks-staging',
     // Yondr Brand Schedule (10 Dec 2026).
-    'yondr-schedule', 'yondr-schedule-staging'],
+    'yondr-schedule', 'yondr-schedule-staging',
+    // Yondr Deck Builder (20 Dec 2026). Its staging twin isn't deployed yet.
+    'yondr-builder'],
   d1: ['yondr-feedback', 'yondr-ad-portal-db', 'yondr-asset-library', 'yondr-marketing-requests-db', 'yondr-christmas-cards', 'yondr-ops',
     'yondr-ops-restore-drill', 'yondr-marketing-requests-staging', 'yondr-christmas-cards-staging', 'yondr-ad-portal-db-staging', 'yondr-asset-library-staging', 'yondr-feedback-staging',
-    'yondr-tasks', 'yondr-tasks-staging', 'yondr-schedule', 'yondr-schedule-staging',
+    'yondr-tasks', 'yondr-tasks-staging', 'yondr-schedule', 'yondr-schedule-staging', 'yondr-builder', 'yondr-builder-staging',
     // The Yondr home's own small database (13 Dec 2026, V1 Worker binding HOME_DB): only tour_progress (who has seen
     // which version of the home tour, by login). Not in the nightly backups: nothing in it that can't be shown again.
     'yondr-home'],
@@ -110,7 +115,7 @@ export const EXPECTED_INVENTORY = { every: 60,
   // yondr-v1-licensed-fonts: V1's private bucket for the licensed 205TF webfonts (font licence, 5 Dec 2026).
   r2: ['yondr-ad-portal-assets', 'yondr-asset-library', 'yondr-marketing-requests-files', 'yondr-brand-public', 'yondr-ops-backups',
     'yondr-marketing-requests-staging-files', 'yondr-ad-portal-assets-staging', 'yondr-asset-library-staging', 'yondr-v1-licensed-fonts',
-    'yondr-tasks', 'yondr-tasks-staging', 'yondr-schedule', 'yondr-schedule-staging'],
+    'yondr-tasks', 'yondr-tasks-staging', 'yondr-schedule', 'yondr-schedule-staging', 'yondr-builder', 'yondr-builder-staging'],
 };
 
 export const ACCESS = { every: 60 };
@@ -269,6 +274,7 @@ const ALL_WORKERS = [
   { worker: 'yondr-tasks', label: 'Yondr Tasks', gates: ['gate:tasks'], launch: 'tasks' },
   { worker: 'yondr-tasks-staging', label: 'Yondr Tasks (staging)', gates: ['gate:staging-tasks'], staging: true, launch: 'tasks-staging' },
   { worker: 'yondr-schedule', label: 'Brand Schedule', gates: ['gate:schedule', 'gate:schedule-api'], launch: 'schedule' },
+  { worker: 'yondr-builder', label: 'Deck Builder', gates: ['gate:builder', 'gate:builder-api'] },
   { worker: 'yondr-schedule-staging', label: 'Brand Schedule (staging)', gates: ['gate:staging-schedule'], staging: true, launch: 'schedule-staging' },
 ];
 export const WORKERS = ALL_WORKERS.filter(isLive);
@@ -350,6 +356,8 @@ export const EXPECTED_SECRETS = {
   // Brand Schedule: OPS_HEALTH_TOKEN = SCHEDULE_OPS_HEALTH_TOKEN (set 10 Dec 2026); OWNER_EMAILS and ACCESS_EMAILS by the hub.
   'yondr-schedule': ['OWNER_EMAILS', 'ACCESS_EMAILS', 'OPS_HEALTH_TOKEN'],
   'yondr-schedule-staging': ['STAGING_TEST_PRIVATE_JWK', 'OWNER_EMAILS'],
+  // Yondr Deck Builder: owners (set 20 Dec 2026). OPS_HEALTH_TOKEN comes with its deep check.
+  'yondr-builder': ['OWNER_EMAILS'],
 };
 
 // Cloudflare Access seats (daily): any seat in use means someone signs in through Access instead of the Yondr sign-in.
