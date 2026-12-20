@@ -2,7 +2,7 @@
 // grid, 1.75 stroke, round caps and joins, and one solid "pin" dot in every glyph (r 1.5): the lock pin of the Yondr
 // pouch, the family's signature. Home is the closed pouch, the pin as its stud (r 1.75); it is a drawn abstraction of the
 // pouch, not official brand art (no official pouch icon exists in the brand files), pending the brand team. Requests is a
-// brief: a page with a plus and a spark.
+// brief: a page with a plus and a spark. Deck Builder is a slide on an easel with a rising line, the pin at its peak.
 //
 //   YondrIcons.line('tasks', { size: 20 })   // <svg> in currentColor (inline glyph)
 //   YondrIcons.tile('tasks', { size: 'sm' }) // <span class="y-ptile" data-p="tasks"><svg…></span> (the coloured tile)
@@ -27,6 +27,7 @@
     schedule: { label: "Brand Schedule", d: '<rect x="3.5" y="5" width="17" height="15" rx="2.4"/><path d="M8 3v3.6M16 3v3.6M3.5 9.4h17"/><path d="M10.2 13.4h6.3M9.8 16.8h4.6"/><circle class="pin" cx="7.3" cy="13.4" r="1.5"/>' },
     cards: { label: "Christmas cards", d: '<rect x="3.5" y="8" width="17" height="12" rx="2.2"/><path d="m3.9 9.2 8.1 5.6 8.1-5.6"/><path d="M15.6 7.6c-.1-2.3 1.1-3.8 3.6-4.1.2 2.4-1.2 3.9-3.6 4.1Z"/><circle class="pin" cx="13.2" cy="5.4" r="1.5"/>' },
     status: { label: "Platform status", d: '<circle cx="12" cy="12" r="8.6"/><path d="M5.8 12.6h2.4l1.6-3.4 2.6 6.6 1.6-3.2h2"/><circle class="pin" cx="17.6" cy="12.6" r="1.5"/>' },
+    builder: { label: "Deck Builder", d: '<rect x="3.5" y="4" width="17" height="11.5" rx="2.2"/><path d="M12 15.5 8.6 20.6M12 15.5l3.4 5.1"/><path d="m6.8 12.2 2.7-2.7 2.3 1.9 3.6-3.6"/><circle class="pin" cx="17" cy="7.4" r="1.5"/>' },
     ops: { label: "Ops", d: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.6"/><path d="M6.6 13h2.2l1.5-3.2 2.4 6 1.5-2.8h1.6"/><circle class="pin" cx="17.2" cy="13" r="1.5"/>' },
   };
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
