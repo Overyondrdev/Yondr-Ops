@@ -306,3 +306,8 @@ h2, h3 { font-weight: 400; color: var(--y-head); }
 .pr-critical { background: var(--y-bad-bg); color: var(--y-bad); border-color: var(--y-bad-bg); } .pr-high { background: var(--y-warn-bg); color: var(--y-warn); }
 .pr-normal { background: var(--y-tint-lichen); color: var(--y-on-lichen); } .pr-low { background: var(--y-tint-stone); color: var(--y-on-stone); }
 .dot.red { background: var(--y-bad); box-shadow: 0 0 0 3px var(--y-bad-bg); }
+/* Your profile (#profile, the picture at the foot of the sidebar): who you are, then your alerts. */
+.profile-head { justify-content: flex-start; align-items: center; gap: 16px; }
+.profile-head > .y-av { --y-av: 56px; font-size: 19px; flex: none; }
+.profile-head p { overflow-wrap: anywhere; }
+@media (max-width: 480px) { .profile-head { align-items: flex-start; } .profile-head > .y-av { --y-av: 44px; font-size: 16px; } }
