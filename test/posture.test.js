@@ -17,13 +17,13 @@ test('zone: the settings set on 25 Dec 2026 pass; each weakening is named with w
   assert.match(evaluateZone({ ...GOOD_ZONE, security_header: { strict_transport_security: { enabled: true, max_age: 300, include_subdomains: false } } }).detail, /at least 6 months.*subdomains/s);
 });
 
-test('headers: HSTS + nosniff on every site and http:// redirected; a gap names the site', () => {
-  const ok = { host: 'a.overyondrdev.com', https: { headers: { 'strict-transport-security': 'max-age=1', 'x-content-type-options': 'nosniff' } }, http: { status: 301, location: 'https://a.overyondrdev.com/' } };
+test('headers: HSTS + nosniff on every site; a gap names the site', () => {
+  const ok = { host: 'a.overyondrdev.com', https: { headers: { 'strict-transport-security': 'max-age=1', 'x-content-type-options': 'nosniff' } } };
   assert.equal(evaluateHeaders([ok]).ok, true);
-  const r = evaluateHeaders([ok, { host: 'b.overyondrdev.com', https: { headers: {} }, http: { status: 302, location: 'https://auth.overyondrdev.com/login?return=http%3A' } }, { host: 'c.overyondrdev.com', https: { headers: ok.https.headers }, http: { status: 200 } }]);
+  const r = evaluateHeaders([ok, { host: 'b.overyondrdev.com', https: { headers: {} } }, { host: 'c.overyondrdev.com', error: 'timed out' }]);
   assert.equal(r.ok, false);
   assert.match(r.detail, /b\.overyondrdev\.com: missing Strict-Transport-Security and X-Content-Type-Options/);
-  assert.match(r.detail, /c\.overyondrdev\.com: http:\/\/ is not redirected/);
+  assert.match(r.detail, /c\.overyondrdev\.com: no answer/);
   assert.match(r.title, /2 sites/);
 });
 
@@ -35,7 +35,7 @@ test('speed: slow sites and an oversized widget are flagged; fast and light pass
   assert.match(r.detail, /widget is 300 KB/);
 });
 
-test('postureChecks: probes each host three times over https and once over http; no token → zone check skipped', async () => {
+test('postureChecks: probes each host three times over https, never http:// and never Ops itself; no token → zone check skipped', async () => {
   const calls = [];
   const fetchFn = async (url, init) => {
     calls.push(url);
@@ -48,5 +48,8 @@ test('postureChecks: probes each host three times over https and once over http;
   assert.equal(headers.ok, true);
   assert.equal(speed.ok, true);
   assert.equal(calls.filter((u) => u === 'https://a.overyondrdev.com/').length, 3);
-  assert.equal(calls.filter((u) => u === 'http://a.overyondrdev.com/').length, 1);
+  assert.equal(calls.filter((u) => u.startsWith('http://')).length, 0);
+  const calls2 = [];
+  await postureChecks({}, { fetchFn: async (u) => { calls2.push(u); return fetchFn(u); } });
+  assert.ok(!calls2.some((u) => u.includes('ops.overyondrdev.com')), 'Ops never fetches itself');
 });

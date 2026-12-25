@@ -5,8 +5,11 @@
 //   cf:posture:zone     the zone settings every site relies on: Always Use HTTPS on, minimum TLS 1.2 or newer, HSTS on
 //                       (at least 6 months, all subdomains), SSL not Off/Flexible. Read with CF_API_TOKEN (Zone Settings
 //                       read); skipped, not failed, if the token can't read them.
-//   web:posture:headers every gated host over HTTPS sends Strict-Transport-Security and X-Content-Type-Options: nosniff,
-//                       and plain http:// is redirected to https:// (checked on the signed-out response, so no session).
+//   web:posture:headers every gated host over HTTPS sends Strict-Transport-Security and X-Content-Type-Options: nosniff
+//                       (checked on the signed-out response, so no session). Not ops.overyondrdev.com itself: a Worker
+//                       can't fetch its own host (it answered 522). Not the http:// → https:// redirect either: requests
+//                       from one of our Workers to another skip the zone's Always Use HTTPS, so they can't see it; the
+//                       zone check reads that setting directly (false alarm on 25 Dec 2026).
 //   web:posture:speed   every gated host answers its signed-out request within SPEED.slowMs (median of three), and the
 //                       feedback widget every site loads stays under SPEED.widgetKb (uncompressed).
 import { cf } from './cloudflare.js';
@@ -49,9 +52,8 @@ export function evaluateHeaders(answers) {
     if (!h['strict-transport-security']) miss.push('Strict-Transport-Security');
     if (!/nosniff/i.test(h['x-content-type-options'] || '')) miss.push('X-Content-Type-Options: nosniff');
     if (miss.length) bad.push(`${a.host}: missing ${miss.join(' and ')}`);
-    if (a.http && !(a.http.status >= 300 && a.http.status < 400 && /^https:\/\//.test(a.http.location || ''))) bad.push(`${a.host}: http:// is not redirected to https:// (answered ${a.http.status || '?'})`);
   }
-  if (!bad.length) return { id, site, ok: true, detail: `All ${answers.length} sites send HSTS and nosniff, and redirect http:// to https://.` };
+  if (!bad.length) return { id, site, ok: true, detail: `All ${answers.length} sites send HSTS and nosniff (the http:// redirect is the zone check's Always Use HTTPS).` };
   return { id, site, ok: false, event: 'config_drift', severity: 'warning', fingerprint: bad.map((b) => b.split(':')[0]).sort().join(','),
     title: `Security headers missing on ${bad.length} ${bad.length === 1 ? 'site' : 'sites'}`, detail: bad.join('; ') + '.' };
 }
@@ -96,7 +98,8 @@ async function timed(fetchFn, url) {
 }
 
 /** All three checks. `fetchFn` and `hosts` are injectable for tests. */
-export async function postureChecks(env, { fetchFn = fetch, hosts = GATED_HOSTS } = {}) {
+export const SELF_HOST = 'ops.overyondrdev.com';
+export async function postureChecks(env, { fetchFn = fetch, hosts = GATED_HOSTS.filter((h) => h !== SELF_HOST) } = {}) {
   const answers = [];
   const times = [];
   await Promise.all(hosts.map(async (host) => {
@@ -108,8 +111,7 @@ export async function postureChecks(env, { fetchFn = fetch, hosts = GATED_HOSTS 
         runs.push(ms);
         if (k === 0) res.headers.forEach((v, n) => { headers[n.toLowerCase()] = v; });
       }
-      const http = await timed(fetchFn, `http://${host}/`);
-      answers.push({ host, https: { headers }, http: { status: http.res.status, location: http.res.headers.get('location') } });
+      answers.push({ host, https: { headers } });
       times.push({ host, ms: runs.sort((a, b) => a - b)[1] });
     } catch (e) { answers.push({ host, error: e && e.name === 'TimeoutError' ? 'timed out' : String((e && e.message) || e) }); }
   }));
