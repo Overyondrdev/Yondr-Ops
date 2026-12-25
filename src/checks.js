@@ -170,6 +170,16 @@ export const PROJECT_REPOS = {
   feedback: 'Overyondrdev/yondr-feedback',
   ops: 'Overyondrdev/yondr-ops',
 };
+// "Still valid?" only (src/validity.js; 25 Dec 2026): every feedback project whose code lives in a repository, so the check
+// can read its history. Reading only, with GITHUB_TOKEN (these extra repositories are public). Being listed here does
+// NOT give a project an auto-fix builder or triage: that is PROJECT_REPOS above.
+export const VALIDITY_REPOS = {
+  ...PROJECT_REPOS,
+  tasks: 'Overyondrdev/tasks-portal',
+  builder: 'Overyondrdev/builder',
+  schedule: 'Overyondrdev/schedule',
+  v3: 'Overyondrdev/overyondr-website-v3',
+};
 // Per repository (README "Auto-fix" → "Adding a repository"):
 //   workflow  true    it has the auto-fix workflows (.github/workflows/autofix*.yml);
 //             'main'  only once .github/workflows/autofix.yml is on its main branch (read from GitHub, remembered for

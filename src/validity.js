@@ -17,7 +17,7 @@
 // A fixed item: Ops cancels a fix that hasn't started; the feedback tool moves the item to "Already fixed" (never
 // deleted; the owner can reopen it). No personal data goes to the model or anywhere public: the text is redacted.
 import { addEvent } from './autofix.js';
-import { PROJECT_REPOS } from './checks.js';
+import { VALIDITY_REPOS } from './checks.js';
 import { MODEL } from './classify.js';
 import { callFeedback } from './feedbackloop.js';
 import { gh } from './github.js';
@@ -36,6 +36,11 @@ export function sourcePaths(repo, project, path) {
   if (repo === 'Overyondrdev/overyondr-website-v1' && project === 'v1') return [p === '/' ? 'src/v1/pages/index.html' : `src/v1/pages${p}.html`];
   if (repo === 'Overyondrdev/overyondr-website-v2') return p === '/' ? ['src/pages/index.astro'] : [`src/pages${p}.astro`, `src/pages${p}/index.astro`];
   return [];
+}
+
+/** Whether page-level source paths are known for this repository (then a fix must touch the page). Pure. */
+export function hasLayout(repo, project) {
+  return (repo === 'Overyondrdev/overyondr-website-v1' && project === 'v1') || repo === 'Overyondrdev/overyondr-website-v2';
 }
 
 /** Readable text from HTML/Astro source, near the section heading when there is one. Pure. */
@@ -69,7 +74,7 @@ export function describeValidity(item, { commits = [], text = null, done = [] } 
     item.section && item.section.heading ? `Section: ${redact(clip(item.section.heading, 120))}.` : null,
     item.title ? `Title: ${redact(clip(item.title, 200))}` : null,
     `Feedback: ${redact(clip(item.message, 2000))}`,
-    commits.length ? `Changes to the page since then:\n${commits.slice(0, 10).map((c) => `- ${c.date.slice(0, 10)} ${redact(clip(c.message, 160))}`).join('\n')}` : 'No changes to the page since then.',
+    commits.length ? `Changes ${item.wholeRepo ? 'to the tool (whole repository; each line is a merged change)' : 'to the page'} since then:\n${commits.slice(0, 10).map((c) => `- ${c.date.slice(0, 10)} ${redact(clip(c.message, 160))}`).join('\n')}` : 'No changes to the page since then.',
     done.length ? `Other feedback on the same page already marked done:\n${done.slice(0, 5).map((d) => `- #${d.id} ${redact(clip(d.title || d.message, 160))}`).join('\n')}` : null,
     text ? `The page's current source text (near the section):\n${redact(clip(text, 1500))}` : null,
   ].filter(Boolean).join('\n');
@@ -125,7 +130,10 @@ export async function checkValidity(env, item, { nowMs = Date.now(), aiFn = null
     // 1. An automatic fix for this very item went live after it was left: fixed.
     const live = await env.DB.prepare("SELECT id, pr_url, verified_at FROM autofixes WHERE feedback_id = ? AND status = 'verified' ORDER BY id DESC LIMIT 1").bind(item.feedback_id).first();
     if (live) return out('fixed', `An automatic fix for this item went live${live.verified_at ? ` on ${live.verified_at.slice(0, 10)}` : ''}${live.pr_url ? ` (${live.pr_url.replace(/^https:\/\/github\.com\//, '')})` : ''}.`, ['Yondr Ops auto-fix #' + live.id + ' was verified.']);
-    const repo = item.project ? PROJECT_REPOS[item.project] || null : null;
+    // A comment on an asset (a deck, a flyer) is about the file, not the code: the feedback tool checks it against the
+    // asset's versions itself (its README "Still valid?"). Code changes here must never mark it fixed.
+    if (item.asset) return out('cant_tell', 'This comment is about an asset, not code: the feedback tool checks it against the asset\u2019s versions.');
+    const repo = item.project ? VALIDITY_REPOS[item.project] || null : null;
     if (!repo || !env.GITHUB_TOKEN) return out('cant_tell', repo ? 'Ops can’t read the repository (GITHUB_TOKEN is not set).' : 'Ops doesn’t know which repository this project lives in.');
     const since = item.created_at && !Number.isNaN(Date.parse(item.created_at)) ? new Date(Date.parse(item.created_at)).toISOString() : new Date(nowMs - 30 * 86_400_000).toISOString();
     const paths = sourcePaths(repo, item.project, item.path);
@@ -143,12 +151,15 @@ export async function checkValidity(env, item, { nowMs = Date.now(), aiFn = null
     }
     const src = paths.length ? await currentSource(env, repo, paths) : null;
     const text = src ? pageText(src.text, item.section && item.section.heading) : null;
-    const prompt = describeValidity(item, { commits, text, done });
+    const prompt = describeValidity({ ...item, wholeRepo: !paths.length }, { commits, text, done });
     const ask = aiFn || (async (p) => env.AI ? env.AI.run(MODEL, { messages: [{ role: 'system', content: VALIDITY_PROMPT }, { role: 'user', content: p }], max_tokens: 400, temperature: 0 }) : null);
     let v;
     try { v = parseValidity(await ask(prompt), { changed: true }); } catch { v = parseValidity(null, { changed: true }); }
-    // "fixed" also needs a concrete change to THIS page (not just somewhere in the repository).
-    if (v.result === 'fixed' && !paths.length) v.result = 'changed';
+    // "fixed" needs a concrete change to THIS page where the page layout is known (V1, V2). For the other tools (Tasks,
+    // the Deck Builder, …) the whole repository is the evidence, so a confident "fixed" (≥ MIN_FIXED_CONFIDENCE, checked
+    // in parseValidity) stands on the commit messages: e.g. feedback #183 "my tasks show in list view but not board view"
+    // and tasks-portal#23 "My tasks opens the board with my project tasks too" (25 Dec 2026).
+    if (v.result === 'fixed' && !paths.length && hasLayout(repo, item.project)) v.result = 'changed';
     const ev = [...v.evidence, `${commits.length} change${commits.length === 1 ? '' : 's'} since ${since.slice(0, 10)}: ${commits.slice(0, 2).map((c) => `“${clip(redact(c.message), 80)}” (${c.date.slice(0, 10)})`).join(', ')}.`];
     if (done.length) ev.push(`Already done on this page: ${done.map((d) => '#' + d.id).join(', ')}.`);
     const summary = v.summary || { fixed: 'The page changed and the problem looks gone.', changed: 'The page changed since the feedback was left, so it may no longer apply.',
@@ -195,7 +206,7 @@ export async function dailyValidity(env, { nowMs = Date.now(), aiFn = null, max 
   let open;
   try {
     open = (await readOnly(env.FEEDBACK_DB).prepare(`SELECT id, created_at, COALESCE(project, site) AS project, type, priority, title, message, url, path, section_json
-      FROM feedback WHERE status IN ('new', 'reviewing', 'agreed', 'planned', 'later') ORDER BY id DESC LIMIT 200`).all()).results;
+      FROM feedback WHERE status IN ('new', 'reviewing', 'agreed', 'planned', 'later') AND asset IS NULL ORDER BY id DESC LIMIT 200`).all()).results;
   } catch (e) { return { error: `couldn't read open feedback (${e && e.message})` }; }
   const last = new Map((await env.DB.prepare('SELECT feedback_id, checked_at FROM validity_checks').all()).results.map((r) => [r.feedback_id, r.checked_at]));
   // One "latest commit on main" per repository: did it change after the item was left / last checked?
@@ -203,7 +214,7 @@ export async function dailyValidity(env, { nowMs = Date.now(), aiFn = null, max 
   const out = { checked: 0, fixed: 0, skipped_unchanged: 0 };
   const candidates = [];
   for (const f of open) {
-    const repo = PROJECT_REPOS[f.project];
+    const repo = VALIDITY_REPOS[f.project];
     if (!repo) continue;
     if (!latest.has(repo)) {
       const c = await gh(env, 'GET', `/repos/${repo}/commits?sha=main&per_page=1`).catch(() => []);
