@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { applySchema, resetSchemaCache } from '../src/schema.js';
 import { setSetting } from '../src/settings.js';
 import { implementRequest, parseClarity } from '../src/implement.js';
-import { checkValidity, dailyValidity, describeValidity, pageText, parseValidity, sourcePaths, validityRequest } from '../src/validity.js';
+import { checkValidity, dailyValidity, describeValidity, pageText, parseValidity, sourcePaths, validityRequest, VALIDITY_PROMPT } from '../src/validity.js';
 import { makeEnv, mockFetch } from './helpers.js';
 
 const NOW = Date.parse('2026-12-04T10:00:00Z');
@@ -57,7 +57,8 @@ test('fixed: a verified auto-fix for the item, or a confident AI with a change t
     .run(V2, `https://github.com/${V2}/pull/9`);
   const a = await checkValidity(env, item(), { nowMs: NOW });
   assert.equal(a.result, 'fixed');
-  assert.match(a.summary, /went live on 2026-11-30/);
+  assert.match(a.summary, /fixed automatically on 30 Nov 2026/);
+  assert.doesNotMatch(a.summary, /github|pull|commit/i, 'plain words for the owner');
   env.DB.sqlite.exec('DELETE FROM autofixes');
   github(t, { commits: [commit('Fix typo in the team heading (#12)')], source: '<h2>Our team</h2>' });
   const b = await checkValidity(env, item(), { nowMs: NOW, aiFn: verdict({ result: 'fixed', confidence: 0.95, summary: 'The heading now reads "Our team"; changed in #12 on 28 Nov.', evidence: ['Heading text is now "Our team".'] }) });
@@ -148,5 +149,14 @@ test('other tools (Tasks, the Deck Builder, …): read from their public reposit
   // a comment on an asset: never judged on code
   const a = await checkValidity(env, item({ project: 'assets', asset: 'deckedupitch', path: '/a/deckedupitch/x' }), { nowMs: NOW, aiFn: verdict({ result: 'fixed', confidence: 0.99 }) });
   assert.equal(a.result, 'cant_tell');
-  assert.match(a.summary, /asset/);
+  assert.match(a.summary, /Asset Library/);
+});
+
+test('summaries are for someone with no code experience: the prompt says so, and the built-in lines use everyday words', async (t) => {
+  assert.match(VALIDITY_PROMPT, /no technical background/);
+  assert.match(VALIDITY_PROMPT, /Never use\s+the words commit, code, repository/);
+  github(t, { commits: [] });
+  const r = await checkValidity(env, item(), { nowMs: NOW });
+  assert.equal(r.result, 'still_valid');
+  assert.doesNotMatch(r.summary, /commit|repositor|source|code/i);
 });

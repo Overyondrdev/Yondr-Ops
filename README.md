@@ -855,7 +855,9 @@ owner clicks Implement (feedback admin) ─► POST /api/autofix/implement (X-Op
   ≥ 0.85 *and*, for V1 and V2, a change to this page's source; for the other tools the merged changes' messages are the
   evidence, e.g. feedback #183 and tasks-portal#23), **Changed** (the page changed, may no longer apply; AI unsure or down),
   **Still valid** (no change since, or AI says the problem is still there), **Can't tell** (no repository, no token, an
-  error). With a one-line summary ("the heading now reads X; changed in #N on <date>"), up to 4 evidence points and the
+  error). With a plain summary (owner, 25 Dec 2026: for someone with no code experience, about this issue; never commits,
+  code or files; e.g. "The heading this was about now reads X, so this looks fixed"; the technical points stay in the
+  evidence), up to 4 evidence points and the
   time. Text is redacted before it reaches the model.
 - **Fixed** → Ops cancels a fix that hasn't started (`cancelled`, timeline note; never anything on GitHub) and the
   feedback tool moves the item to **Already fixed** (out of review, never deleted, reopenable; the author gets a kind
