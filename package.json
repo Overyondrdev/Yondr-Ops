@@ -18,7 +18,7 @@
     "deploy": "npm run check && npm test && wrangler deploy"
   },
   "devDependencies": {
-    "wrangler": "^4.170.0"
+    "wrangler": "^4.176.2"
   },
   "overrides": {
     "ws": "8.23.1"
