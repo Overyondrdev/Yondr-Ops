@@ -120,7 +120,7 @@ test('on demand: the token endpoint answers with the result and remembers it', a
 });
 
 test('daily: only open items whose repository changed since they were left or last checked; results go to the feedback tool', async (t) => {
-  env.FEEDBACK_DB.sqlite.exec(`ALTER TABLE feedback ADD COLUMN url TEXT; ALTER TABLE feedback ADD COLUMN path TEXT; ALTER TABLE feedback ADD COLUMN section_json TEXT;
+  env.FEEDBACK_DB.sqlite.exec(`ALTER TABLE feedback ADD COLUMN url TEXT; ALTER TABLE feedback ADD COLUMN path TEXT; ALTER TABLE feedback ADD COLUMN section_json TEXT; ALTER TABLE feedback ADD COLUMN asset TEXT;
     INSERT INTO feedback (id, message, created_at, project, status, type, path) VALUES
       (31, 'Old typo in heading', '2026-11-20T00:00:00Z', 'v2', 'new', 'content', '/about'),
       (32, 'Left after the last change', '2026-12-02T00:00:00Z', 'v2', 'new', 'content', '/about'),
@@ -131,4 +131,22 @@ test('daily: only open items whose repository changed since they were left or la
   assert.deepEqual(fb.map((x) => [x.feedback_id, x.event, x.validity.result]), [[31, 'validity', 'still_valid']]);
   const again = await dailyValidity(env, { nowMs: NOW + 86_400_000 });
   assert.equal(again.checked, 0, 'checked after the last change: not again');
+});
+
+test('other tools (Tasks, the Deck Builder, …): read from their public repository; a confident fixed stands on the commits; asset comments are skipped', async (t) => {
+  // Feedback #183 (25 Dec 2026): "I can see my tasks in list view but not in board view", fixed by tasks-portal#23.
+  github(t, { commits: [commit('My work: My tasks opens the board with my project tasks too; tasks and New task as dialogs (#23)', '2026-12-22T16:19:26Z')] });
+  const tasks = item({ project: 'tasks', path: '/help', type: 'idea', title: null, message: 'I can see my tasks in list view but not in board view', created_at: '2026-12-22T14:52:28Z' });
+  const asked = [];
+  const r = await checkValidity(env, tasks, { nowMs: NOW, aiFn: async (p) => { asked.push(p); return { response: JSON.stringify({ result: 'fixed', confidence: 0.9, summary: 'tasks-portal#23 made My tasks open the board with your tasks.' }) }; } });
+  assert.equal(r.result, 'fixed');
+  assert.match(asked[0], /whole repository/);
+  assert.match(asked[0], /opens the board with my project tasks/);
+  // unsure stays "changed"
+  const u = await checkValidity(env, tasks, { nowMs: NOW, aiFn: verdict({ result: 'fixed', confidence: 0.6, summary: 'maybe' }) });
+  assert.equal(u.result, 'changed');
+  // a comment on an asset: never judged on code
+  const a = await checkValidity(env, item({ project: 'assets', asset: 'deckedupitch', path: '/a/deckedupitch/x' }), { nowMs: NOW, aiFn: verdict({ result: 'fixed', confidence: 0.99 }) });
+  assert.equal(a.result, 'cant_tell');
+  assert.match(a.summary, /asset/);
 });

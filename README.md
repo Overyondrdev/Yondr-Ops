@@ -847,8 +847,13 @@ owner clicks Implement (feedback admin) ─► POST /api/autofix/implement (X-Op
   at `main` stands in for the live page): commits on `main` since the item was left touching the page's source
   (V1 `src/v1/pages/<page>.html`, V2 `src/pages/<page>.astro`; other repositories: the whole repository), the page's
   current source text around the section, a verified auto-fix for the same item, other Done feedback on the same page.
+  The repository comes from `VALIDITY_REPOS` (`src/checks.js`): the auto-fix projects plus Tasks (`tasks-portal`), the
+  Deck Builder (`builder`), the Brand Schedule (`schedule`) and V3 (25 Dec 2026; public repositories, read only; this
+  gives them no auto-fix). **Comments on assets** (an Asset Library deck or flyer) are never judged on code: Ops answers
+  Can't tell and the daily job skips them; the feedback tool checks them against the asset's versions.
 - **Result**: **Fixed** (clear evidence: a verified auto-fix for this item, or Workers AI saying fixed with confidence
-  ≥ 0.85 *and* a change to this page's source), **Changed** (the page changed, may no longer apply; AI unsure or down),
+  ≥ 0.85 *and*, for V1 and V2, a change to this page's source; for the other tools the merged changes' messages are the
+  evidence, e.g. feedback #183 and tasks-portal#23), **Changed** (the page changed, may no longer apply; AI unsure or down),
   **Still valid** (no change since, or AI says the problem is still there), **Can't tell** (no repository, no token, an
   error). With a one-line summary ("the heading now reads X; changed in #N on <date>"), up to 4 evidence points and the
   time. Text is redacted before it reaches the model.
