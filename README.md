@@ -167,6 +167,26 @@ With the `CF_API_TOKEN` secret (without it these show "not checked" and never al
 
 Alert `usage_limit`: warning at 70 %, high at 90 %.
 
+### Security and speed posture (`src/posture.js`; owner, 25 Dec 2026)
+
+Hourly, so a weakening is found before it matters ("constantly improving itself so that issues are found preemptively"):
+
+- **`cf:posture:zone`**: the Cloudflare settings every site relies on: Always Use HTTPS on, minimum TLS 1.2 or newer,
+  HSTS on (≥ 6 months, all subdomains), SSL Full or Full (strict). Set on 25 Dec 2026. Needs CF_API_TOKEN with *Zone
+  Settings: Read* on overyondrdev.com; without it the check shows as skipped (never failed).
+- **`web:posture:headers`**: every gated host's signed-out HTTPS answer carries `Strict-Transport-Security` and
+  `X-Content-Type-Options: nosniff`, and `http://` redirects to `https://`.
+- **`web:posture:speed`**: every gated host answers within 1.5 s (median of three), and the feedback widget every site
+  loads stays under 250 KB (173 KB on 25 Dec 2026).
+
+A failure raises `config_drift` (warning) through the usual state machine: an alert when it starts, reminders while it
+lasts, a note when it is fixed.
+
+`npm run check` also enforces **one name, one meaning** in the dashboard (platform-wide, 25 Dec 2026): a CSS class may not get
+two different layouts in one stylesheet (`scripts/css-conflicts.mjs`), and `public/*.js` may not declare a top-level
+function twice. It found a real one here: a second `approveDialog` replaced the spend-approval dialog, so *Approve more
+spend this month* opened the wrong dialog and failed; it is now `approveSpendDialog`.
+
 ### Deep health checks
 
 The signed-out checks only prove that a site sends people to the sign-in; they never touch its database. Every 5

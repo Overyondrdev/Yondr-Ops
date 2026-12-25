@@ -3,6 +3,7 @@
 import { dispatch } from './alerts.js';
 import { ACCESS, ACCESS_SEATS, BUILDS, DEEP, DIRECTORY, ERRORS, EXPECTED_INVENTORY, GATE, PUBLIC_SITE, USAGE, isStagingCheck } from './checks.js';
 import { accessCheck, accessSeatsCheck, buildChecks, inventoryChecks, usageChecks } from './cloudflare.js';
+import { POSTURE, postureChecks } from './posture.js';
 import { deepChecks } from './deep.js';
 import { maybeDailyDigest } from './digest.js';
 import { remindParked } from './parked.js';
@@ -68,6 +69,7 @@ export async function collect(env, nowMs, { force = false, probeFn = probe, extr
     ['seats', ACCESS_SEATS.every, () => accessSeatsCheck(env).then((r) => [r])],
     ['directory', DIRECTORY.every, () => directoryCheck(env, nowMs).then((r) => [r])],
     ['deep', DEEP.every, () => deepChecks(env, nowMs)],
+    ['posture', POSTURE.every, () => postureChecks(env)],
   ];
   for (const [group, every, run] of groups) {
     if (await due(db, group, every, nowMs, force)) {
