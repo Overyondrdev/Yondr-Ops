@@ -556,9 +556,11 @@
   }
   function approveControl(sp) {
     if (!isOwner()) return h('p', { class: 'small muted', text: 'Only owners can approve more spend.' });
-    return h('p', {}, [btn('Approve more spend this month', function () { approveDialog(sp); }, sp.budget.paused ? 'primary' : '')]);
+    return h('p', {}, [btn('Approve more spend this month', function () { approveSpendDialog(sp); }, sp.budget.paused ? 'primary' : '')]);
   }
-  function approveDialog(sp) {
+  // Was a second approveDialog: the fix-approval one below replaced it, so this button opened the wrong dialog and
+  // failed (found by the one-name-one-function check, 25 Dec 2026).
+  function approveSpendDialog(sp) {
     var lim = sp.limits;
     var amount = h('input', { class: 'input', id: 'approve-amount', type: 'number', min: '1', max: String(lim.max_approval_usd), step: '1', value: String(lim.default_approval_usd), 'aria-describedby': 'approve-help' });
     dialog('Approve more auto-fix spend?', h('div', { class: 'form' }, [

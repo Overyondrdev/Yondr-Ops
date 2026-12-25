@@ -182,6 +182,11 @@ Hourly, so a weakening is found before it matters ("constantly improving itself 
 A failure raises `config_drift` (warning) through the usual state machine: an alert when it starts, reminders while it
 lasts, a note when it is fixed.
 
+`npm run check` also enforces **one name, one meaning** in the dashboard (platform-wide, 25 Dec 2026): a CSS class may not get
+two different layouts in one stylesheet (`scripts/css-conflicts.mjs`), and `public/*.js` may not declare a top-level
+function twice. It found a real one here: a second `approveDialog` replaced the spend-approval dialog, so *Approve more
+spend this month* opened the wrong dialog and failed; it is now `approveSpendDialog`.
+
 ### Deep health checks
 
 The signed-out checks only prove that a site sends people to the sign-in; they never touch its database. Every 5
