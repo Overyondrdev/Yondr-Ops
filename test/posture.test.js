@@ -51,5 +51,5 @@ test('postureChecks: probes each host three times over https, never http:// and 
   assert.equal(calls.filter((u) => u.startsWith('http://')).length, 0);
   const calls2 = [];
   await postureChecks({}, { fetchFn: async (u) => { calls2.push(u); return fetchFn(u); } });
-  assert.ok(!calls2.some((u) => u.includes('ops.overyondrdev.com')), 'Ops never fetches itself');
+  assert.ok(!calls2.some((u) => new URL(u).hostname === 'ops.overyondrdev.com'), 'Ops never fetches itself');
 });
