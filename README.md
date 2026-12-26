@@ -173,9 +173,11 @@ Hourly, so a weakening is found before it matters ("constantly improving itself 
 
 - **`cf:posture:zone`**: the Cloudflare settings every site relies on: Always Use HTTPS on, minimum TLS 1.2 or newer,
   HSTS on (≥ 6 months, all subdomains), SSL Full or Full (strict). Set on 25 Dec 2026. Needs CF_API_TOKEN with *Zone
-  Settings: Read* on overyondrdev.com; without it the check shows as skipped (never failed).
+  Settings: Read* on overyondrdev.com (added to the token 25 Dec 2026); without it the check shows as skipped (never
+  failed).
 - **`web:posture:headers`**: every gated host's signed-out HTTPS answer carries `Strict-Transport-Security` and
-  `X-Content-Type-Options: nosniff`, and `http://` redirects to `https://`.
+  `X-Content-Type-Options: nosniff`. Not Ops itself (a Worker can't fetch its own host), and not the `http://` redirect
+  (Worker-to-Worker requests skip the zone's Always Use HTTPS; `cf:posture:zone` reads that setting instead).
 - **`web:posture:speed`**: every gated host answers within 1.5 s (median of three), and the feedback widget every site
   loads stays under 250 KB (173 KB on 25 Dec 2026).
 
@@ -1225,7 +1227,7 @@ Set each with `npx wrangler secret put NAME` (or dashboard → Workers → yondr
 
 | Secret | Needed for | How to create, exact permissions |
 | --- | --- | --- |
-| `CF_API_TOKEN` | Deploy, Access, inventory, usage, server-error and Access-seat checks; Deploys page; setup gaps | **User** API token (My Profile → API Tokens → Create; the Workers Builds API rejects account-owned tokens). Account `3fac6c19…8085` only, all **Read**: *Account · Workers Scripts: Read* (also deployments, versions and secret names), *Account · Workers Builds Configuration: Read*, *Account · Access: Apps and Policies: Read*, *Account · Access: Users: Read* (**new**, Access seats), *Account · D1: Read*, *Account · Workers KV Storage: Read*, *Account · Workers R2 Storage: Read*, *Account · Account Analytics: Read* (usage and server errors), *Account · Workers Observability: Read* (**new**, 5xx responses and error messages; without it `errors:<worker>` counts only failed invocations and says so). Existing tokens: edit the token and add *Access: Users Read* |
+| `CF_API_TOKEN` | Deploy, Access, inventory, usage, server-error and Access-seat checks; Deploys page; setup gaps | **User** API token (My Profile → API Tokens → Create; the Workers Builds API rejects account-owned tokens). Account `3fac6c19…8085` only, all **Read**: *Account · Workers Scripts: Read* (also deployments, versions and secret names), *Account · Workers Builds Configuration: Read*, *Account · Access: Apps and Policies: Read*, *Account · Access: Users: Read* (**new**, Access seats), *Account · D1: Read*, *Account · Workers KV Storage: Read*, *Account · Workers R2 Storage: Read*, *Account · Account Analytics: Read* (usage and server errors), *Account · Workers Observability: Read* (**new**, 5xx responses and error messages; without it `errors:<worker>` counts only failed invocations and says so), and *Zone · Zone Settings: Read* on overyondrdev.com (security posture, 25 Dec 2026). Existing tokens: edit the token and add *Access: Users Read* |
 | `CF_DEPLOY_TOKEN` | **Roll back** only | A **separate** user API token, account `3fac6c19…8085` only, *Account · Workers Scripts: Edit*. Only owners can use it (rollback button). Without it rollback is unavailable and the button says so. Set an expiry and put it in the Keys calendar |
 | `GITHUB_TOKEN` | One-click and automatic revert; auto-fix issues; pull-request backstop | Fine-grained personal access token of the **ops GitHub account** ("Auto-fix" → Setup; or a GitHub App token), resource owner **Overyondrdev**, *Only select repositories*: the ones in `ALLOWED_REPOS`. Repository permissions: **Contents: Read and write**, **Pull requests: Read and write**, **Issues: Read and write** (labels), Metadata: Read (automatic). For auto-merge, enable *Settings → General → Allow auto-merge* in each repo. Expiry ≤ 1 year: calendar it |
 | `OPS_INGEST_TOKEN` | `/api/events`, `/api/autofix/*` | Random, ≥ 32 characters: `openssl rand -hex 32`. The same value goes to the feedback tool (Worker secret) and GitHub Actions (org secret) |
