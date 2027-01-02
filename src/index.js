@@ -35,6 +35,18 @@ import { FILES } from './static.generated.js';
 import { serveFont } from './yondr-fonts.js';
 import { loginUrl } from './yondr-session.js';
 
+/**
+ * Does the browser's If-None-Match name this ETag? Cloudflare turns a strong ETag into a weak one (W/"…") when it
+ * compresses a response, and the browser sends that back, so compare without the W/ (RFC 9110 weak comparison; a list
+ * or * allowed). An exact string match never matched a compressed file: every revalidation downloaded it again.
+ */
+export function etagMatches(header, etag) {
+  if (!header || !etag) return false;
+  const bare = (t) => t.trim().replace(/^W\//, '');
+  return header.split(',').some((t) => t.trim() === '*' || bare(t) === bare(etag));
+}
+
+
 // Not exported: the main module may only export handlers.
 const BACKUP_CRON = '17 3 * * *';
 const AUTOFIX_CRON = '2-59/5 * * * *';
@@ -65,7 +77,7 @@ function serveFile(request, path) {
   if (!f) return notFound();
   const headers = { ...COMMON, 'content-type': f.type, 'cache-control': cacheControl(path), etag: f.etag };
   if (path.endsWith('.html')) { headers['content-security-policy'] = CSP; headers['x-frame-options'] = 'DENY'; }
-  if (request.headers.get('if-none-match') === f.etag) return new Response(null, { status: 304, headers });
+  if (etagMatches(request.headers.get('if-none-match'), f.etag)) return new Response(null, { status: 304, headers });
   return new Response(request.method === 'HEAD' ? null : fileBody(path, f), { headers });
 }
 function notFound() {
