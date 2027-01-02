@@ -56,7 +56,7 @@ const PEOPLE = 'https://auth.overyondrdev.com';
 // The dashboard's files, served after the sign-in: its app, the brand type and the UI kit with the portal icon map
 // (handbook 13 "UI kit", "Portal icons").
 const APP_FILES = ['/app.js', '/app.css', '/yondr-type.css', '/yondr-ui.css', '/yondr-shell.js', '/yondr-avatar.js', '/yondr-icons.js', '/yondr-icons.css', '/yondr-tour.js', '/yondr-tour.css'];
-const CSP = `default-src 'none'; script-src 'self' ${PEOPLE}; style-src 'self'; img-src 'self' data: https://lh3.googleusercontent.com; font-src 'self'; connect-src 'self' ${PEOPLE}; ` +
+const CSP = `default-src 'none'; script-src 'self' https://static.cloudflareinsights.com ${PEOPLE}; style-src 'self'; img-src 'self' data: https://lh3.googleusercontent.com; font-src 'self'; connect-src 'self' https://cloudflareinsights.com ${PEOPLE}; ` +
   "base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 export function cacheControl(path) {
