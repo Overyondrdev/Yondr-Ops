@@ -103,11 +103,13 @@ export const EXPECTED_INVENTORY = { every: 60,
     'yondr-tasks', 'yondr-tasks-staging',
     // Yondr Brand Schedule (10 Dec 2026).
     'yondr-schedule', 'yondr-schedule-staging',
-    // Yondr Deck Builder (20 Dec 2026). Its staging twin isn't deployed yet.
-    'yondr-builder'],
+    // Yondr Deck Builder (20 Dec 2026) and its staging twin (deployed 20 Dec 2026).
+    'yondr-builder', 'yondr-builder-staging'],
   d1: ['yondr-feedback', 'yondr-ad-portal-db', 'yondr-asset-library', 'yondr-marketing-requests-db', 'yondr-christmas-cards', 'yondr-ops',
     'yondr-ops-restore-drill', 'yondr-marketing-requests-staging', 'yondr-christmas-cards-staging', 'yondr-ad-portal-db-staging', 'yondr-asset-library-staging', 'yondr-feedback-staging',
     'yondr-tasks', 'yondr-tasks-staging', 'yondr-schedule', 'yondr-schedule-staging', 'yondr-builder', 'yondr-builder-staging',
+    // Yondr Tasks' end-to-end scratch database on staging (binding DB_E2E in env.staging; fictional data only).
+    'yondr-tasks-staging-e2e',
     // The Yondr home's own small database (13 Dec 2026, V1 Worker binding HOME_DB): only tour_progress (who has seen
     // which version of the home tour, by login). Not in the nightly backups: nothing in it that can't be shown again.
     'yondr-home'],

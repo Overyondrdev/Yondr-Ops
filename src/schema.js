@@ -273,6 +273,8 @@ export const SCHEMA = [
     errors INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (worker, bucket)
   )`,
+  // "Since <time>" reads (src/errors.js) were a full scan of ~48,000 rows each run: the key starts with the worker.
+  `CREATE INDEX IF NOT EXISTS worker_error_stats_bucket ON worker_error_stats(bucket)`,
   // Browser errors reported by the feedback widget (POST /api/events type client_errors). Kept 8 days.
   `CREATE TABLE IF NOT EXISTS client_errors (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -299,6 +301,7 @@ export const SCHEMA = [
     created_at TEXT NOT NULL,
     finished_at TEXT
   )`,
+  `CREATE INDEX IF NOT EXISTS deploy_watch_status ON deploy_watch(status, deployed_at)`,
   `CREATE INDEX IF NOT EXISTS deploy_watch_worker ON deploy_watch(worker, deployed_at)`,
   // Monthly restore drills (src/drill.js).
   `CREATE TABLE IF NOT EXISTS restore_drills (
@@ -437,9 +440,11 @@ export const ADDED_COLUMNS = [
 ];
 
 async function addMissingColumns(db) {
+  // One PRAGMA per table, not per column (it ran 19 times for autofixes on every fresh isolate).
+  const have = new Map();
   for (const [table, col, type] of ADDED_COLUMNS) {
-    const { results } = await db.prepare(`PRAGMA table_info(${table})`).all();
-    if (results.some((c) => c.name === col)) continue;
+    if (!have.has(table)) have.set(table, new Set((await db.prepare(`PRAGMA table_info(${table})`).all()).results.map((c) => c.name)));
+    if (have.get(table).has(col)) continue;
     try { await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`).run(); }
     catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
   }
